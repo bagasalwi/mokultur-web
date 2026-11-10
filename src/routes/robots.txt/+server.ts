@@ -15,7 +15,16 @@ export const GET: RequestHandler = async () => {
     'Disallow: /dashboard',
     'Disallow: /artikel-tersimpan',
     'Disallow: /untuk-kamu',
-    'Disallow: /api/reader/',
+    // Same-origin endpoints the pages call after they load (like counts, the
+    // reader's saved state, chat). None of it is content, but Googlebot's
+    // renderer fetched /api/articles/N/interactions for every article it
+    // rendered, close to a quarter of all its requests here, out of a crawl
+    // allowance that never reached the newest articles. The pages treat a
+    // failed call as "no likes yet".
+    'Disallow: /api/',
+    // Cloudflare rewrites email addresses into /cdn-cgi/l/email-protection
+    // links, which crawlers follow into a 404.
+    'Disallow: /cdn-cgi/',
     // Confirm/unsubscribe links carry a personal token.
     'Disallow: /newsletter/',
     '',

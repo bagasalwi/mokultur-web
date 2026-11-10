@@ -96,10 +96,10 @@
       <a href="/curhatan" class="curhat-filter-pill" class:curhat-filter-pill--active={!data.filter}>
         Terbaru
       </a>
-      <a href="/curhatan?filter=daily" class="curhat-filter-pill" class:curhat-filter-pill--active={data.filter === 'daily'}>
+      <a href="/curhatan?filter=daily" rel="nofollow" class="curhat-filter-pill" class:curhat-filter-pill--active={data.filter === 'daily'}>
         <i class="bi bi-heart-fill"></i> Paling disukai hari ini
       </a>
-      <a href="/curhatan?filter=weekly" class="curhat-filter-pill" class:curhat-filter-pill--active={data.filter === 'weekly'}>
+      <a href="/curhatan?filter=weekly" rel="nofollow" class="curhat-filter-pill" class:curhat-filter-pill--active={data.filter === 'weekly'}>
         <i class="bi bi-heart-fill"></i> Paling disukai minggu ini
       </a>
     </div>

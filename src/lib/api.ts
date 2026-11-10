@@ -58,7 +58,8 @@ export interface ArticleSingle extends ArticleListItem {
   content: string;
   toc: TocItem[];
   updatedAt: string | null;
-  tags: { name: string; slug: string }[];
+  // `nofollow` is set by the article page for tags whose page is noindex.
+  tags: { name: string; slug: string; nofollow?: boolean }[];
   review: {
     score: string | null;
     summary: string | null;

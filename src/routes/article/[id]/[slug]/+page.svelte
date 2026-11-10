@@ -595,7 +595,7 @@
           </h2>
           <div class="d-flex flex-wrap gap-2">
             {#each a.tags as tag}
-              <a href="/tag/{tag.slug}" class="hashtag-pill">
+              <a href="/tag/{tag.slug}" class="hashtag-pill" rel={tag.nofollow ? 'nofollow' : undefined}>
                 <span class="hashtag-symbol">#</span>{tag.name}
               </a>
             {/each}

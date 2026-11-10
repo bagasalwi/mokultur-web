@@ -5,6 +5,7 @@ import { PUBLIC_API_URL } from '$env/static/public';
 import type { Actions } from './$types';
 import { loadReader } from '$lib/server/reader';
 import type { ReaderArticleState } from '$lib/reader';
+import { indexableTagSlugs } from '$lib/server/indexable-tags';
 
 const COOKIE = 'mokultur_token';
 
@@ -41,7 +42,7 @@ export const load: PageServerLoad = async ({ params, request, setHeaders, url, l
 
   let res;
   try {
-    const [articleRes, tagsRes, articleAd1Res, articleAd2Res, articleAd3Res, curhatanRes, eventsRes] = await Promise.allSettled([
+    const [articleRes, tagsRes, articleAd1Res, articleAd2Res, articleAd3Res, curhatanRes, eventsRes, indexableTagsRes] = await Promise.allSettled([
       getArticle(id, API_SUBROUTES.has(params.slug) ? '-' : params.slug, ifNoneMatch, previewToken),
       getPopularTags(15),
       getAd('article_ad_1', preview),
@@ -49,6 +50,7 @@ export const load: PageServerLoad = async ({ params, request, setHeaders, url, l
       getAd('article_ad_3', preview),
       listCurhatan({ perPage: 5 }),
       listEvents('upcoming', 6),
+      indexableTagSlugs(),
     ]);
 
     if (articleRes.status === 'rejected') {
@@ -74,9 +76,16 @@ export const load: PageServerLoad = async ({ params, request, setHeaders, url, l
       ? await loadReader<{ data: ReaderArticleState }>(fetch, cookies.get(COOKIE) ?? '', `articles/${id}`).then((r) => r.data).catch(() => null)
       : null;
 
+    // Links to tag pages that are noindex (fewer than three articles) are
+    // marked nofollow; see $lib/server/indexable-tags. Unknown means followable.
+    const indexableTags = indexableTagsRes.status === 'fulfilled' ? indexableTagsRes.value : null;
+    const article = indexableTags && res.data.tags?.length
+      ? { ...res.data, tags: res.data.tags.map((tag) => ({ ...tag, nofollow: !indexableTags.has(tag.slug) })) }
+      : res.data;
+
     return {
       readerState,
-      article: res.data,
+      article,
       related: res.related,
       seo: res.seo,
       jsonLd: res.jsonLd,
