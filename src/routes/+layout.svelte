@@ -13,6 +13,7 @@
   import Analytics from '$components/common/Analytics.svelte';
   import type { LayoutData } from './$types';
   import { isAnimePath } from '$lib/route-policy';
+  import { markHydrated } from '$lib/hydration';
 
   export let data: LayoutData;
 
@@ -86,6 +87,7 @@
 
   onMount(() => {
     mounted = true;
+    markHydrated();
     loadBootstrapIfNeeded();
     if (data.settings?.ai_chat_enabled) {
       onFirstInteraction(() => void import('$components/chat/ChatWidget.svelte').then((m) => (ChatWidget = m.default)), 8_000);
