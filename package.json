@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "vite dev",
-    "prebuild": "node scripts/build-icons.mjs && node scripts/build-moku.mjs",
+    "prebuild": "node scripts/keep-chunks.mjs save && node scripts/build-icons.mjs && node scripts/build-moku.mjs",
+    "postbuild": "node scripts/keep-chunks.mjs restore",
+    "test": "node --test scripts/keep-chunks.test.mjs",
     "moku": "node scripts/build-moku.mjs",
     "build": "vite build",
     "preview": "vite preview",
