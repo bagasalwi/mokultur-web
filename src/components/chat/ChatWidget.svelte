@@ -5,6 +5,8 @@
   import { busy, chatError, messages, resetChat, restoreChat, sendChat } from '$lib/chat/session';
   import { POPOUT_FRAME, POPOUT_POSTER } from '$lib/moku/frames';
   import MokuCanvas from '$components/moku/MokuCanvas.svelte';
+  import { poseFor } from '$lib/moku/poses';
+  import type { MokuExpression } from '$lib/chat/expressions';
 
   /**
    * Copy comes from the AI settings tab. The literals below are the values that
@@ -58,7 +60,10 @@
     ];
   });
 
-  onDestroy(() => nudgeTimers.forEach(clearTimeout));
+  onDestroy(() => {
+    nudgeTimers.forEach(clearTimeout);
+    clearTimeout(thinkTimer);
+  });
 
   async function scrollToBottom() {
     await tick();
@@ -80,21 +85,46 @@
     moku?.express('netral');
   }
 
+  let thinkTimer: ReturnType<typeof setTimeout> | undefined;
+  let replyFace: MokuExpression = 'netral';
+
   function send(text: string) {
     if (!text.trim() || $busy) return;
     input = '';
     scrollToBottom();
+    clearTimeout(thinkTimer);
     void sendChat(text, {
-      onWaiting: () => moku?.hold('berpikir', 30),
-      onExpression: (name) => moku?.express(name),
+      // A wait that drags on gets her hand on her chin.
+      onWaiting: () => {
+        moku?.hold('berpikir', 30);
+        thinkTimer = setTimeout(() => moku?.play('Think'), 1200);
+      },
+      onExpression: (name) => {
+        replyFace = name;
+        moku?.express(name);
+      },
       onText: (_, first) => {
-        if (first) moku?.play('Nod');
+        if (first) {
+          clearTimeout(thinkTimer);
+          // A hand pose that goes with the reply's face, now and then; otherwise a nod.
+          const pose = poseFor(replyFace);
+          if (!(pose && moku?.play(pose))) moku?.play('Nod');
+          moku?.express(replyFace);
+        }
         moku?.talk(0.5);
         scrollToBottom();
       },
       // The reply's face stays a while, longer for a longer answer, then Moku-san relaxes.
-      onDone: (expression, reply) => moku?.hold(expression, Math.min(8, 2 + reply.length * 0.04)),
-      onError: () => moku?.hold('sedih', 3),
+      onDone: (expression, reply, local) => {
+        clearTimeout(thinkTimer);
+        if (local?.pose) moku?.play(local.pose);
+        else if (local) moku?.play('Nod');
+        moku?.hold(expression, Math.min(8, 2 + reply.length * 0.04));
+      },
+      onError: () => {
+        clearTimeout(thinkTimer);
+        moku?.hold('sedih', 3);
+      },
     }).then(scrollToBottom);
   }
 
@@ -217,8 +247,8 @@
     {:else}
       <!-- Moku-san's head over the rim of the button; the blink frame flashes in now and then. -->
       <span class="mchat__fab-moku" aria-hidden="true">
-        <img src="/moku/moku-fab.png?v=1" alt="" width="60" height="80" />
-        <img class="mchat__fab-blink" src="/moku/moku-fab-blink.png?v=1" alt="" width="60" height="80" />
+        <img src="/moku/moku-fab.png?v=2" alt="" width="60" height="80" />
+        <img class="mchat__fab-blink" src="/moku/moku-fab-blink.png?v=2" alt="" width="60" height="80" />
       </span>
     {/if}
   </button>

@@ -5,7 +5,10 @@
   import { stripExpressionTags, type MokuExpression } from '$lib/chat/expressions';
   import { busy, chatError, messages, resetChat, restoreChat, sendChat } from '$lib/chat/session';
   import { AVATAR_POSTER, STAGE_FRAME, STAGE_POSTER } from '$lib/moku/frames';
-  import { ENOUGH, HEAD_PAT, POKE, TOO_MANY, mokuStatus, pick, type Line } from '$lib/moku/lines';
+  import { ENOUGH, GREETING, HEAD_PAT, POKE, RESTART, TOO_MANY, WELCOME_BACK, mokuStatus, pick, type Line } from '$lib/moku/lines';
+  import { plainText } from '$lib/moku/answers';
+  import { poseFor } from '$lib/moku/poses';
+  import { hasVoices, playVoice, preloadVoice, stopVoice, unlockVoice, voiceOn, voiceReady } from '$lib/moku/voice';
   import MokuCanvas from '$components/moku/MokuCanvas.svelte';
   import SectionHead from '$components/ui/SectionHead.svelte';
 
@@ -14,7 +17,9 @@
    * same conversation as the corner widget (lib/chat/session), which this page
    * hides. The stage answers in a visual-novel dialogue box: the chat's replies,
    * and Moku-san's own lines (lib/moku/lines) for her greeting and for taps on
-   * her, which cost nothing and stay out of the conversation.
+   * her, which cost nothing and stay out of the conversation. Her lines and her
+   * answers to basic questions (lib/moku/answers) are voiced where a recording
+   * exists (lib/moku/voice); the AI's replies are text only.
    */
   let { data } = $props();
 
@@ -36,8 +41,6 @@
     { icon: 'bi-calendar-event', title: 'Event terdekat', text: 'Jadwal, tanggal, dan lokasi event yang diliput Mokultur.', prompt: 'Event apa yang sebentar lagi?' },
     { icon: 'bi-people', title: 'Kerja sama', text: 'Kolaborasi, iklan, atau media partner, dan ke mana harus menghubungi.', prompt: 'Gimana cara kerja sama dengan Mokultur?' },
   ];
-  const GREETING: Line = { text: 'Hmph, akhirnya ada yang mampir. Aku Monika Kuriru, panggil aja Moku-san. Mau cari apa? B-bukan karena aku senang ditanya, ya!', expression: 'tsundere' };
-  const WELCOME_BACK: Line = { text: 'Oh, kamu lagi. Obrolan tadi masih ada, lanjut aja. Aku nggak nungguin, kok.', expression: 'tsundere' };
 
   const siteName = $derived(data.settings?.site_name ?? 'Mokultur');
   const chatOn = $derived(data.settings?.ai_chat_enabled !== false);
@@ -58,8 +61,14 @@
   let typer: ReturnType<typeof setInterval> | undefined;
   let greetTimer: ReturnType<typeof setTimeout> | undefined;
   let pokeTimer: ReturnType<typeof setTimeout> | undefined;
+  let thinkTimer: ReturnType<typeof setTimeout> | undefined;
   let pokes = 0;
   let lastLine: Line | undefined;
+  // The answer's markdown (with its links), shown once a voiced basic answer has been typed out.
+  let lastShown: string | undefined;
+  // Bumped by every new line or question, so a line still loading its voice knows it was overtaken.
+  let speakRun = 0;
+  let replyFace: MokuExpression = 'netral';
   const reduceMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /** Moku-san's face for `seconds`, then back to netral. */
@@ -67,24 +76,71 @@
     moku?.hold(name, seconds);
   }
 
-  function speak(line: Line) {
+  /**
+   * One of Moku-san's lines, or her answer to a basic question: the pose
+   * first, then her face (so the line's face wins over the pose's own), her
+   * voice where it is recorded, and the words typed out in the box, along
+   * with the voice when there is one. `shown`: markdown to put in the box once
+   * typed (an answer with links).
+   */
+  async function speak(line: Line, shown?: string) {
     if ($busy) return;
+    const run = ++speakRun;
     lastLine = line;
-    feel(line.expression, Math.min(6, 2 + line.text.length * 0.04));
-    moku?.talk(Math.min(3.5, 0.5 + line.text.length * 0.035));
-    announce = line.text;
+    lastShown = shown;
     clearInterval(typer);
+    stopVoice();
+    if (line.pose) moku?.play(line.pose);
+    feel(line.expression, Math.min(6, 2 + line.text.length * 0.04));
+    announce = line.text;
+
+    const seconds = await playVoice(line.voice, (shape) => moku?.mouth(shape));
+    if (run !== speakRun) return;
+    if (seconds) feel(line.expression, seconds + 1.5);
+    else moku?.talk(Math.min(3.5, 0.5 + line.text.length * 0.035));
+
+    const finish = () => {
+      if (shown) say = { mode: 'reply', text: shown };
+    };
     if (reduceMotion) {
       say = { mode: 'line', text: line.text };
+      finish();
       return;
     }
-    let shown = 0;
+    // With a voice, the words keep pace with it (a little ahead); without, a steady 22 ms a letter.
+    // Counted from the clock, not from ticks, so a busy page does not leave the words behind the voice.
+    const step = seconds ? Math.min(70, Math.max(12, (seconds * 900) / line.text.length)) : 22;
+    const start = performance.now();
     say = { mode: 'line', text: '' };
     typer = setInterval(() => {
-      shown += 1;
-      say = { mode: 'line', text: line.text.slice(0, shown) };
-      if (shown >= line.text.length) clearInterval(typer);
-    }, 22);
+      const typed = Math.floor((performance.now() - start) / step) + 1;
+      say = { mode: 'line', text: line.text.slice(0, typed) };
+      if (typed >= line.text.length) {
+        clearInterval(typer);
+        finish();
+      }
+    }, 16);
+  }
+
+  /**
+   * The sound switch. Off → on, or on but not yet allowed by the browser
+   * (nothing tapped yet): sound on, and the line in the box said again.
+   * On and playing: off.
+   */
+  function toggleVoice() {
+    if ($voiceOn && $voiceReady) {
+      voiceOn.set(false);
+      return;
+    }
+    voiceOn.set(true);
+    unlockVoice();
+    if (lastLine && !$busy) void speak(lastLine, lastShown);
+  }
+
+  /** The first tap or key anywhere allows sound for the visit (the switch handles its own). */
+  function onFirstGesture(event: Event) {
+    if ((event.target as Element | null)?.closest?.('.moku-voice')) return;
+    unlockVoice();
   }
 
   /** A tap on the stage: on the head it is a pat, anywhere else on Moku-san a poke. */
@@ -94,11 +150,11 @@
     pokes += 1;
     if (pokes >= TOO_MANY) {
       pokes = 0;
-      speak(ENOUGH);
+      void speak(ENOUGH);
       return;
     }
     if (part === 'head') moku?.play('Nod');
-    speak(pick(part === 'head' ? HEAD_PAT : POKE, lastLine));
+    void speak(pick(part === 'head' ? HEAD_PAT : POKE, lastLine));
   }
 
   function onStageClick(event: MouseEvent) {
@@ -119,26 +175,49 @@
   function ask(text: string) {
     if (!text.trim() || $busy || !chatOn) return;
     input = '';
+    speakRun += 1;
     clearInterval(typer);
     clearTimeout(greetTimer);
+    clearTimeout(thinkTimer);
+    stopVoice();
     say = { mode: 'thinking', text: '' };
     scrollLog();
     void sendChat(text, {
-      onWaiting: () => feel('berpikir', 30),
-      onExpression: (name) => feel(name, 30),
+      // A wait that drags on gets her hand on her chin.
+      onWaiting: () => {
+        feel('berpikir', 30);
+        thinkTimer = setTimeout(() => moku?.play('Think'), 1200);
+      },
+      onExpression: (name) => {
+        replyFace = name;
+        feel(name, 30);
+      },
       onText: (reply, first) => {
-        if (first) moku?.play('Nod');
+        if (first) {
+          clearTimeout(thinkTimer);
+          // A hand pose that goes with the reply's face, now and then; otherwise a nod.
+          const pose = poseFor(replyFace);
+          if (!(pose && moku?.play(pose))) moku?.play('Nod');
+          feel(replyFace, 30);
+        }
         moku?.talk(0.5);
         say = { mode: 'reply', text: reply };
         scrollLog();
       },
       // The reply's face stays a while, longer for a longer answer, then Moku-san relaxes.
-      onDone: (expression, reply) => {
+      onDone: (expression, reply, local) => {
+        clearTimeout(thinkTimer);
+        // A basic question: her own answer, typed out with her voice.
+        if (local) {
+          void speak({ text: plainText(local.text), expression: local.expression, voice: local.voice, pose: local.pose }, local.text);
+          return;
+        }
         feel(expression, Math.min(8, 2 + reply.length * 0.04));
         say = { mode: 'reply', text: reply };
         announce = reply;
       },
       onError: (message) => {
+        clearTimeout(thinkTimer);
         feel('sedih', 3);
         say = { mode: 'line', text: message };
         announce = message;
@@ -159,22 +238,35 @@
 
   function restart() {
     resetChat();
-    speak({ text: 'Oke, kita mulai dari awal. Jangan bikin aku nunggu, ya.', expression: 'tsundere' });
+    void speak(RESTART);
   }
 
   onMount(() => {
     restoreChat();
     status = mokuStatus();
     const clock = setInterval(() => (status = mokuStatus()), 60_000);
-    greetTimer = setTimeout(() => speak($messages.length ? WELCOME_BACK : GREETING), 700);
+    greetTimer = setTimeout(() => void speak($messages.length ? WELCOME_BACK : GREETING), 700);
     scrollLog();
-    return () => clearInterval(clock);
+    window.addEventListener('pointerdown', onFirstGesture, true);
+    window.addEventListener('keydown', onFirstGesture, true);
+    // Her tap lines are short; fetch their voices once sound is allowed, so a tap answers at once.
+    const unwatch = voiceReady.subscribe((ok) => {
+      if (ok) for (const line of [...HEAD_PAT, ...POKE, ENOUGH]) preloadVoice(line.voice);
+    });
+    return () => {
+      clearInterval(clock);
+      unwatch();
+      window.removeEventListener('pointerdown', onFirstGesture, true);
+      window.removeEventListener('keydown', onFirstGesture, true);
+    };
   });
 
   onDestroy(() => {
     clearInterval(typer);
     clearTimeout(greetTimer);
     clearTimeout(pokeTimer);
+    clearTimeout(thinkTimer);
+    stopVoice();
   });
 </script>
 
@@ -186,11 +278,11 @@
   <meta property="og:title" content={buildPageTitle(TITLE, siteName)} />
   <meta property="og:description" content={DESCRIPTION} />
   <meta property="og:url" content={absoluteUrl('/moku')} />
-  <meta property="og:image" content={absoluteUrl('/moku/moku-og.jpg?v=2')} />
+  <meta property="og:image" content={absoluteUrl('/moku/moku-og.jpg?v=3')} />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content={absoluteUrl('/moku/moku-og.jpg?v=2')} />
+  <meta name="twitter:image" content={absoluteUrl('/moku/moku-og.jpg?v=3')} />
   <link rel="preload" href={STAGE_POSTER} as="image" type="image/webp" />
   {@html `<script type="application/ld+json">${JSON.stringify(buildBreadcrumb([{ name: TITLE, path: '/moku' }]))}<\/script>`}
 </svelte:head>
@@ -210,9 +302,25 @@
           <h1 id="moku-title">Moku-san</h1>
           <p class="moku-stage__intro">Monika Kuriru, yang siap bantu kamu cari artikel, cek event, sampai milih tontonan berikutnya. Tanya aja, walau jawabnya sambil gengsi.</p>
         </div>
-        {#if status}
-          <span class="moku-status" class:is-away={!chatOn}><span class="moku-status__dot" aria-hidden="true"></span>{chatOn ? status : 'Lagi istirahat'}</span>
-        {/if}
+        <div class="moku-stage__tools">
+          {#if status}
+            <span class="moku-status" class:is-away={!chatOn}><span class="moku-status__dot" aria-hidden="true"></span>{chatOn ? status : 'Lagi istirahat'}</span>
+          {/if}
+          {#if hasVoices}
+            {@const audible = $voiceOn && $voiceReady}
+            <button
+              type="button"
+              class="moku-voice"
+              class:is-waiting={$voiceOn && !$voiceReady}
+              onclick={toggleVoice}
+              aria-pressed={audible}
+              aria-label={audible ? 'Matikan suara Moku-san' : 'Dengar suara Moku-san'}
+              title={audible ? 'Matikan suara' : 'Dengar suara Moku-san'}
+            >
+              <i class="bi {$voiceOn ? 'bi-volume-up-fill' : 'bi-volume-mute-fill'}" aria-hidden="true"></i>
+            </button>
+          {/if}
+        </div>
       </header>
 
       <div class="moku-scene-wrap">
@@ -427,6 +535,55 @@
     line-height: 1.55;
   }
 
+  .moku-stage__tools {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  // The sound switch: a round button beside the status pill, in the same glass.
+  .moku-voice {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-size: 1rem;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--site-primary, #f1ff32);
+      outline-offset: 2px;
+    }
+
+    &[aria-pressed='true'] {
+      border-color: var(--site-primary, #f1ff32);
+      color: var(--site-primary, #f1ff32);
+    }
+  }
+
+  // Sound is on but the browser has not allowed it yet: a soft pulse invites the tap.
+  @media (prefers-reduced-motion: no-preference) {
+    .moku-voice.is-waiting {
+      animation: moku-voice-pulse 1.8s ease-in-out infinite;
+    }
+  }
+
+  @keyframes moku-voice-pulse {
+    50% {
+      box-shadow: 0 0 0 6px color-mix(in srgb, var(--site-primary, #f1ff32) 30%, transparent);
+    }
+  }
+
   .moku-status {
     display: inline-flex;
     align-items: center;
@@ -473,7 +630,7 @@
   .moku-scene {
     position: relative;
     overflow: hidden;
-    aspect-ratio: 1460 / 1248;
+    aspect-ratio: 1480 / 1268;
     touch-action: manipulation;
     user-select: none;
     -webkit-tap-highlight-color: transparent;

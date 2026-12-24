@@ -10,9 +10,14 @@ export const load: PageServerLoad = async ({ setHeaders }) => {
     if ((err as { status?: number }).status === 404) throw error(404, 'Ratecard tidak ditemukan');
     throw error(503, 'Ratecard sedang tidak dapat dimuat');
   }
-  // Short: edits from the dashboard should reach readers within minutes.
+  /*
+   * Not cached anywhere: a price saved in the dashboard has to show on the
+   * next load. A public max-age let nginx's micro-cache and Cloudflare's edge
+   * each keep the old prices for minutes, one after the other. The API's own
+   * cache is flushed on save, and this page gets little traffic.
+   */
   setHeaders({
-    'cache-control': 'public, max-age=300, stale-while-revalidate=3600',
+    'cache-control': 'private, no-cache',
     // Kept out of search results; the header also covers crawlers that ignore the meta tag.
     'x-robots-tag': 'noindex, nofollow',
   });

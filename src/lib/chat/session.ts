@@ -1,6 +1,7 @@
 import { get, writable } from 'svelte/store';
 import { browser } from '$app/environment';
 import { isMokuExpression, stripExpressionTags, type MokuExpression } from './expressions';
+import { localAnswer, type LocalAnswer } from '$lib/moku/answers';
 
 /**
  * One conversation with Moku-san, shared by the chat widget and the /moku
@@ -55,7 +56,8 @@ export type ChatHooks = {
   onExpression?: (name: MokuExpression) => void;
   /** Each time more of the reply arrives; `reply` is all of it so far. */
   onText?: (reply: string, first: boolean) => void;
-  onDone?: (expression: MokuExpression, reply: string) => void;
+  /** `local` is set when Moku-san answered a basic question herself (lib/moku/answers), without the AI. */
+  onDone?: (expression: MokuExpression, reply: string, local?: LocalAnswer) => void;
   onError?: (message: string) => void;
 };
 
@@ -64,6 +66,18 @@ export async function sendChat(text: string, hooks: ChatHooks = {}) {
   if (!content || get(busy)) return;
 
   chatError.set('');
+
+  // A basic question: Moku-san's own fixed answer, no AI call (free, instant, and voiced where recorded).
+  const local = localAnswer(content);
+  if (local) {
+    messages.update((list) => [...list, { role: 'user', content }, { role: 'assistant', content: local.text }]);
+    persist();
+    // No onText: the answer is whole from the start, and onDone's `local` lets the caller type it out with her voice.
+    hooks.onExpression?.(local.expression);
+    hooks.onDone?.(local.expression, local.text, local);
+    return;
+  }
+
   messages.update((list) => [...list, { role: 'user', content }, { role: 'assistant', content: '' }]);
   busy.set(true);
   persist();

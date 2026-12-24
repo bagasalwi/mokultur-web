@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, onDestroy, onMount } from 'svelte';
   import type { MokuExpression } from '$lib/chat/expressions';
-  import type { Moku, MokuClip, MokuFrame, loadMoku } from '$lib/moku/renderer';
+  import type { Moku, MokuClip, MokuFrame, MokuMouth, loadMoku } from '$lib/moku/renderer';
   import { MOKU_3D_URL } from '$lib/generated/moku-3d';
 
   /**
@@ -21,10 +21,12 @@
   /** When Moku-san waves on arrival: once per visit, every time, or never. */
   export let greet: 'session' | 'always' | 'never' = 'session';
 
-  const MODEL_URL = '/moku/moku.glb?v=1';
+  // Tegak A, web cut: the jas and liputan outfits, textures as lossless WebP.
+  const MODEL_URL = '/moku/moku.glb?v=2';
   const GREETED_KEY = 'mokultur_moku_greeted';
+  const HAND_POSES = new Set<MokuClip>(['Wave', 'Curious', 'ThumbsUp', 'Think', 'Love', 'PointViewer', 'Cute', 'FingerHeart']);
   // The face's centre in the illustration, for telling a tap on the head from one on the body.
-  const FACE: [number, number] = [925, 640];
+  const FACE: [number, number] = [900, 660];
 
   const dispatch = createEventDispatcher<{ ready: void }>();
 
@@ -57,8 +59,35 @@
     moku?.talk(seconds);
   }
 
-  export function play(name: MokuClip) {
-    if (!reduceMotion) moku?.play(name);
+  /** One mouth shape from the voice's lip-sync; null hands the mouth back to the expression. */
+  export function mouth(shape: MokuMouth) {
+    moku?.setMouth(shape);
+  }
+
+  /**
+   * A body clip or hand pose. Returns false when it was not played: reduced
+   * motion, model not in yet, or a pose whose arm would show its cut end here.
+   */
+  export function play(name: MokuClip): boolean {
+    if (reduceMotion || !moku) return false;
+    // A hand pose waits for the one on screen to finish; swapping hands mid-pose looks like a glitch.
+    if (HAND_POSES.has(name) && moku.posing()) return false;
+    // Cute brings the arm in from the illustration's left edge (x 0), not from
+    // the bottom, so it needs a box narrow enough to keep that edge out of view.
+    if (name === 'Cute' && visibleLeft() < 0) return false;
+    moku.play(name);
+    return true;
+  }
+
+  /** The leftmost illustration px in view, as the renderer frames a box of this shape. */
+  function visibleLeft(): number {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return 0;
+    const [x0, y0, x1, y1] = frame;
+    const fw = x1 - x0;
+    const fh = y1 - y0;
+    if (r.width / r.height <= fw / fh) return x0;
+    return (x0 + x1) / 2 - (fh * (r.width / r.height)) / 2;
   }
 
   /**
@@ -83,7 +112,7 @@
     const x = left + ((clientX - r.left) / r.width) * (right - left);
     const y = top + ((clientY - r.top) / r.height) * (y1 - top);
     if (Math.hypot(x - FACE[0], y - FACE[1]) < 330) return 'head';
-    if (y > 930 && x > 420 && x < 1560) return 'body';
+    if (y > 900 && x > 300 && x < 1500) return 'body';
     return null;
   }
 
@@ -113,7 +142,7 @@
 
   $: active, ready, typeof document !== 'undefined' && sync();
 
-  /** The 2.4 MB model is only worth fetching where it can be drawn, and not on a data saver. */
+  /** The 2.8 MB model is only worth fetching where it can be drawn, and not on a data saver. */
   function canAnimate(): boolean {
     if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return false;
     try {
