@@ -106,6 +106,7 @@ SyslogIdentifier=mokultur-web
 Environment=NODE_ENV=production
 Environment=PORT=3000
 Environment=ORIGIN=https://mokultur.id
+Environment=BODY_SIZE_LIMIT=5M
 Environment=PUBLIC_API_URL=https://api.mokultur.id
 Environment=PUBLIC_SITE_URL=https://mokultur.id
 
@@ -142,6 +143,9 @@ server {
 
     ssl_certificate     /etc/letsencrypt/live/mokultur.id/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/mokultur.id/privkey.pem;
+
+    # Unggahan foto profil (maks 4 MB). Bawaan Nginx 1 MB; samakan dengan BODY_SIZE_LIMIT.
+    client_max_body_size 5m;
 
     # Kompresi response HTML/CSS/JS
     gzip on;
@@ -272,6 +276,7 @@ module.exports = {
       NODE_ENV: 'production',
       PORT: 3000,
       ORIGIN: 'https://mokultur.id',
+      BODY_SIZE_LIMIT: '5M',
     },
   }],
 };
@@ -291,6 +296,7 @@ Variabel di `env_production` di-inject saat `pm2 start ... --env production`.
 | `NODE_ENV` | ✓ | Set ke `production` (via PM2 env atau systemd) |
 | `PORT` | — | Port Node.js server, default `3000` |
 | `ORIGIN` | ✓ | Domain lengkap dengan https, wajib untuk CSRF protection SvelteKit |
+| `BODY_SIZE_LIMIT` | ✓ | Isi `5M`. Bawaan adapter-node hanya `512K`, jadi foto profil di atas itu ditolak. Nginx punya batas sendiri (`client_max_body_size 5m`) |
 
 ---
 

@@ -10,6 +10,7 @@ module.exports = {
         NODE_ENV: 'production',
         PORT: 3000,
         ORIGIN: 'https://mokultur.id',
+        BODY_SIZE_LIMIT: '5M', // foto profil sampai 4 MB; bawaan adapter-node 512K
       },
     },
   ],
