@@ -26,10 +26,10 @@
       <div class="hero-ticker__grid">
         {#each articles.slice(0, 6) as a (a.id)}
           <a href={href(a)} class="hero-ticker__item text-decoration-none">
-            <div class="hero-ticker__thumb"><img src={imgUrl(img(a), 160)} srcset={imgSrcset(img(a), 80)} sizes="80px" alt={a.title} loading="lazy" on:error={onErr} /></div>
+            <div class="hero-ticker__thumb"><img src={imgUrl(img(a), 320)} srcset={imgSrcset(img(a), 220)} sizes="(max-width: 575px) 50vw, (max-width: 991px) 33vw, 220px" alt="" loading="eager" on:error={onErr} /></div>
             <div class="hero-ticker__body">
               {#if a.category}<span class="badge badge-main hero-ticker__badge">{a.category.name}</span>{/if}
-              <div class="hero-ticker__title">{a.title}</div>
+              <h2 class="hero-ticker__title mb-0">{a.title}</h2>
               <span class="hero-ticker__meta">{timeAgo(a.publishDate)}</span>
             </div>
           </a>
@@ -49,13 +49,13 @@
             {#if main.description}<p class="hero-masthead__description">{main.description}</p>{/if}
             <span class="hero-masthead__meta">{timeAgo(main.publishDate)}</span>
           </a>
-          <div class="hero-masthead__media"><img src={imgUrl(img(main), 1080)} srcset={imgSrcset(img(main), 760)} sizes="(max-width: 991px) 100vw, 760px" alt={main.title} loading="eager" fetchpriority="high" on:error={onErr} /></div>
+          <div class="hero-masthead__media"><img src={imgUrl(img(main), 1080)} srcset={imgSrcset(img(main), 760)} sizes="(max-width: 991px) 100vw, 760px" alt="" loading="eager" fetchpriority="high" on:error={onErr} /></div>
           {#if rest.length}
             <div class="hero-masthead__rail">
               {#each rest.slice(0, 3) as a (a.id)}
                 <a href={href(a)} class="hero-masthead__rail-item text-decoration-none">
                   <span>{a.category?.name ?? ''}</span>
-                  <strong>{a.title}</strong>
+                  <h3 class="fs-6 lh-1 mb-0"><strong>{a.title}</strong></h3>
                 </a>
               {/each}
             </div>
@@ -85,11 +85,11 @@
                 <li>
                   <a href={href(a)} class="hero-top-stories__rail-item text-decoration-none">
                     <span class="hero-top-stories__thumb"><img src={imgUrl(img(a), 320)} srcset={imgSrcset(img(a), 152)} sizes="152px" alt="" loading="eager" on:error={onErr} /></span>
-                    <span class="hero-top-stories__rail-body">
+                    <div class="hero-top-stories__rail-body">
                       {#if a.category}<span class="hero-top-stories__rail-cat">{a.category.name}</span>{/if}
                       <h3 class="hero-top-stories__rail-title">{a.title}</h3>
                       <span class="hero-top-stories__rail-meta">{timeAgo(a.publishDate)}</span>
-                    </span>
+                    </div>
                   </a>
                 </li>
               {/each}
@@ -106,7 +106,7 @@
       <div class="hero-editorial-grid">
         {#if main}
           <a href={href(main)} class="hero-editorial-grid__lead text-decoration-none">
-            <img src={imgUrl(img(main), 1080)} srcset={imgSrcset(img(main), 760)} sizes="(max-width: 991px) 100vw, 760px" alt={main.title} loading="eager" fetchpriority="high" on:error={onErr} />
+            <img src={imgUrl(img(main), 1080)} srcset={imgSrcset(img(main), 760)} sizes="(max-width: 991px) 100vw, 760px" alt="" loading="eager" fetchpriority="high" on:error={onErr} />
             <div>
               {#if main.category}<span class="badge badge-main mb-2">{main.category.name}</span>{/if}
               <h2>{main.title}</h2>
@@ -116,10 +116,10 @@
         {/if}
         {#each rest.slice(0, 4) as a (a.id)}
           <a href={href(a)} class="hero-editorial-grid__card text-decoration-none">
-            <img src={imgUrl(img(a), 480)} srcset={imgSrcset(img(a), 300)} sizes="(max-width: 767px) 72vw, 300px" alt={a.title} loading="lazy" on:error={onErr} />
+            <img src={imgUrl(img(a), 480)} srcset={imgSrcset(img(a), 300)} sizes="(max-width: 767px) 72vw, 300px" alt="" loading="lazy" on:error={onErr} />
             <div>
               {#if a.category}<span class="badge badge-main mb-2">{a.category.name}</span>{/if}
-              <strong>{a.title}</strong>
+              <h3 class="fs-6 lh-1 mb-0"><strong>{a.title}</strong></h3>
             </div>
           </a>
         {/each}
@@ -133,7 +133,7 @@
       <div class="hero-spotlight-stack">
         {#if main}
           <a href={href(main)} class="hero-spotlight-stack__feature text-decoration-none">
-            <img src={imgUrl(img(main), 1080)} srcset={imgSrcset(img(main), 760)} sizes="(max-width: 991px) 100vw, 760px" alt={main.title} loading="eager" fetchpriority="high" on:error={onErr} />
+            <img src={imgUrl(img(main), 1080)} srcset={imgSrcset(img(main), 760)} sizes="(max-width: 991px) 100vw, 760px" alt="" loading="eager" fetchpriority="high" on:error={onErr} />
             <div class="hero-spotlight-stack__feature-copy">
               {#if main.category}<span class="badge badge-main mb-2">{main.category.name}</span>{/if}
               <h2>{main.title}</h2>
@@ -145,7 +145,7 @@
           {#each rest.slice(0, 5) as a, i (a.id)}
             <a href={href(a)} class="hero-spotlight-stack__item text-decoration-none">
               <span>{String(i + 1).padStart(2, '0')}</span>
-              <strong>{a.title}</strong>
+              <h3 class="fs-6 lh-1 mb-0"><strong>{a.title}</strong></h3>
             </a>
           {/each}
         </div>

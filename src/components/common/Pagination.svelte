@@ -23,28 +23,28 @@
            disabled ones to ?page=0 and to the page after the last. -->
       <li class="page-item {currentPage <= 1 ? 'disabled' : ''}">
         {#if currentPage > 1}
-          <a class="page-link" href={buildUrl(currentPage - 1)} rel="prev" aria-label="Sebelumnya">
-            <i class="bi bi-chevron-left"></i>
+          <a class="page-link" href={buildUrl(currentPage - 1)} rel="prev" aria-label="Halaman sebelumnya">
+            <i class="bi bi-chevron-left" aria-hidden="true"></i>
           </a>
         {:else}
           <span class="page-link" aria-hidden="true"><i class="bi bi-chevron-left"></i></span>
         {/if}
       </li>
 
-      {#each pages as p}
+      {#each pages as p, i (i)}
         {#if p === null}
-          <li class="page-item disabled"><span class="page-link">…</span></li>
+          <li class="page-item page-item--gap disabled"><span class="page-link">…</span></li>
         {:else}
           <li class="page-item {p === currentPage ? 'active' : ''}">
-            <a class="page-link" href={buildUrl(p)} aria-current={p === currentPage ? 'page' : undefined}>{p}</a>
+            <a class="page-link" href={buildUrl(p)} aria-label="Halaman {p}" aria-current={p === currentPage ? 'page' : undefined}>{p}</a>
           </li>
         {/if}
       {/each}
 
       <li class="page-item {currentPage >= totalPages ? 'disabled' : ''}">
         {#if currentPage < totalPages}
-          <a class="page-link" href={buildUrl(currentPage + 1)} rel="next" aria-label="Berikutnya">
-            <i class="bi bi-chevron-right"></i>
+          <a class="page-link" href={buildUrl(currentPage + 1)} rel="next" aria-label="Halaman berikutnya">
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
           </a>
         {:else}
           <span class="page-link" aria-hidden="true"><i class="bi bi-chevron-right"></i></span>

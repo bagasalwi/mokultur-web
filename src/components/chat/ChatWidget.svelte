@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
-  import { renderMarkdown } from '$lib/chat/markdown';
+  import { plainReply, renderMarkdown } from '$lib/chat/markdown';
   import { stripExpressionTags } from '$lib/chat/expressions';
   import { busy, chatError, messages, resetChat, restoreChat, sendChat } from '$lib/chat/session';
   import { POPOUT_FRAME, POPOUT_POSTER } from '$lib/moku/frames';
@@ -35,6 +35,14 @@
   let input = '';
   let listEl: HTMLDivElement;
   let inputEl: HTMLInputElement;
+  let rootEl: HTMLDivElement;
+  let fabEl: HTMLButtonElement;
+  // The whole of each reply or error, once, for screen readers; the bubble itself fills in as it arrives.
+  let announce = '';
+
+  // A question that got no answer can be sent again.
+  $: last = $messages[$messages.length - 1];
+  $: unanswered = last?.role === 'user' ? last.content : '';
 
   // A word from Moku-san beside the button, once per visit, a few seconds in.
   const NUDGE_KEY = 'mokultur_moku_nudged';
@@ -77,12 +85,26 @@
       opened = true;
       await scrollToBottom();
       inputEl?.focus();
+    } else {
+      // The panel is hidden now, and the keyboard focus would go with it.
+      fabEl?.focus();
     }
   }
 
-  function reset() {
+  function reset(e: MouseEvent) {
     resetChat();
     moku?.express('netral');
+    keepFocus(e);
+  }
+
+  function retry(e: MouseEvent) {
+    send(unanswered);
+    keepFocus(e);
+  }
+
+  /** Both buttons disappear once used. On a touch screen the field would open the keyboard, so only a keyboard or mouse goes there. */
+  function keepFocus(e: MouseEvent) {
+    if (e.detail === 0 || matchMedia('(pointer: fine)').matches) inputEl?.focus();
   }
 
   let thinkTimer: ReturnType<typeof setTimeout> | undefined;
@@ -91,6 +113,7 @@
   function send(text: string) {
     if (!text.trim() || $busy) return;
     input = '';
+    announce = '';
     scrollToBottom();
     clearTimeout(thinkTimer);
     void sendChat(text, {
@@ -120,10 +143,12 @@
         if (local?.pose) moku?.play(local.pose);
         else if (local) moku?.play('Nod');
         moku?.hold(expression, Math.min(8, 2 + reply.length * 0.04));
+        announce = plainReply(reply);
       },
-      onError: () => {
+      onError: (message) => {
         clearTimeout(thinkTimer);
         moku?.hold('sedih', 3);
+        announce = message;
       },
     }).then(scrollToBottom);
   }
@@ -134,18 +159,21 @@
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape' && open) {
-      open = false;
-    }
+    if (e.key !== 'Escape' || !open || e.defaultPrevented) return;
+    // Not while another dialog (search, share, login) is the one in use.
+    const at = document.activeElement;
+    if (at && at !== document.body && !rootEl?.contains(at)) return;
+    void toggle();
   }
 </script>
 
 <svelte:window on:keydown={onKeydown} />
 
-<div class="mchat">
+<div class="mchat" bind:this={rootEl}>
+  <p class="visually-hidden" aria-live="polite">{announce}</p>
   {#if opened}
     <div class="mchat__panel" role="dialog" aria-label="Chat dengan Moku-san" hidden={!open}>
-      <header class="mchat__head">
+      <div class="mchat__head">
         <div class="mchat__head-title">
           <!-- Moku-san sits on the panel's top edge, her head rising over the rim of her circle as on the button. -->
           <span class="mchat__avatar">
@@ -161,17 +189,17 @@
         <div class="mchat__head-actions">
           {#if $messages.length > 0}
             <button type="button" class="mchat__icon-btn" on:click={reset} title="Mulai obrolan baru" aria-label="Mulai obrolan baru">
-              <i class="bi bi-arrow-clockwise"></i>
+              <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
             </button>
           {/if}
           <a href="/moku" class="mchat__icon-btn" on:click={() => (open = false)} title="Buka halaman Moku-san" aria-label="Buka halaman Moku-san">
-            <i class="bi bi-arrows-angle-expand"></i>
+            <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
           </a>
           <button type="button" class="mchat__icon-btn" on:click={toggle} title="Tutup" aria-label="Tutup chat">
-            <i class="bi bi-x-lg"></i>
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
           </button>
         </div>
-      </header>
+      </div>
 
       <div class="mchat__body" bind:this={listEl}>
         {#if $messages.length === 0}
@@ -179,7 +207,7 @@
             <p class="mchat__welcome-text">{welcomeText}</p>
             {#if SUGGESTIONS.length > 0}
               <div class="mchat__suggestions">
-                {#each SUGGESTIONS as s}
+                {#each SUGGESTIONS as s, i (i)}
                   <button type="button" class="mchat__chip" on:click={() => send(s)}>{s}</button>
                 {/each}
               </div>
@@ -187,13 +215,14 @@
           </div>
         {/if}
 
-        {#each $messages as m, i}
+        {#each $messages as m, i (i)}
           <div class="mchat__msg mchat__msg--{m.role}">
             {#if m.role === 'assistant'}
               {#if m.content}
                 <div class="mchat__bubble mchat__bubble--bot">{@html renderMarkdown(stripExpressionTags(m.content))}</div>
               {:else if $busy && i === $messages.length - 1}
-                <div class="mchat__bubble mchat__bubble--bot mchat__typing" aria-label="Sedang mengetik">
+                <div class="mchat__bubble mchat__bubble--bot mchat__typing">
+                  <em class="visually-hidden">Moku-san sedang mengetik</em>
                   <span></span><span></span><span></span>
                 </div>
               {/if}
@@ -204,7 +233,10 @@
         {/each}
 
         {#if $chatError}
-          <div class="mchat__error">{$chatError}</div>
+          <div class="mchat__error">
+            <span>{$chatError}</span>
+            {#if unanswered}<button type="button" class="mchat__retry" on:click={retry}>Coba lagi</button>{/if}
+          </div>
         {/if}
       </div>
 
@@ -215,12 +247,13 @@
           type="text"
           class="mchat__input"
           placeholder={inputPlaceholder}
+          aria-label="Pesan untuk Moku-san"
           maxlength="1000"
           autocomplete="off"
-          disabled={$busy}
+          enterkeyhint="send"
         />
         <button type="submit" class="mchat__send" disabled={$busy || !input.trim()} aria-label="Kirim">
-          <i class="bi bi-send-fill"></i>
+          <i class="bi bi-send-fill" aria-hidden="true"></i>
         </button>
       </form>
       <p class="mchat__note">Jawaban Moku-san bisa keliru. Cek lagi info yang penting, ya.</p>
@@ -230,11 +263,12 @@
   {#if nudge && !open}
     <div class="mchat__nudge" role="status">
       <button type="button" class="mchat__nudge-text" on:click={toggle}>Butuh bantuan? Tanya aja. B-bukan karena aku nungguin, ya!</button>
-      <button type="button" class="mchat__nudge-close" on:click={() => (nudge = false)} aria-label="Tutup sapaan"><i class="bi bi-x-lg"></i></button>
+      <button type="button" class="mchat__nudge-close" on:click={() => (nudge = false)} aria-label="Tutup sapaan"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>
   {/if}
 
   <button
+    bind:this={fabEl}
     type="button"
     class="mchat__fab"
     class:mchat__fab--open={open}
@@ -243,7 +277,7 @@
     aria-expanded={open}
   >
     {#if open}
-      <i class="bi bi-x-lg"></i>
+      <i class="bi bi-x-lg" aria-hidden="true"></i>
     {:else}
       <!-- Moku-san's head over the rim of the button; the blink frame flashes in now and then. -->
       <span class="mchat__fab-moku" aria-hidden="true">
@@ -317,7 +351,7 @@
 
   .mchat__fab--open {
     margin-top: 20px;
-    background: #0d0d0d;
+    background: var(--site-dark, #0d0d0d);
     color: #fff;
   }
 
@@ -436,7 +470,7 @@
     height: 70px;
     border-radius: 50%;
     background: var(--site-primary, #f1ff32);
-    box-shadow: 0 0 0 5px #0d0d0d;
+    box-shadow: 0 0 0 5px var(--site-dark, #0d0d0d);
   }
 
   .mchat__avatar-moku {
@@ -462,7 +496,7 @@
     max-height: calc(100vh - 7rem - 40px);
     margin-top: 40px;
     background: #fff;
-    border-radius: 16px;
+    border-radius: 18px;
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
     display: flex;
     flex-direction: column;
@@ -491,8 +525,8 @@
     align-items: center;
     justify-content: space-between;
     padding: 0.6rem 0.75rem 0.6rem 0.85rem;
-    border-radius: 16px 16px 0 0;
-    background: #0d0d0d;
+    border-radius: 18px 18px 0 0;
+    background: var(--site-dark, #0d0d0d);
     color: #fff;
     flex-shrink: 0;
   }
@@ -532,18 +566,18 @@
 
   .mchat__head-actions {
     display: flex;
-    gap: 0.15rem;
+    flex-shrink: 0;
   }
 
   .mchat__icon-btn {
     background: transparent;
     border: none;
     color: rgba(255, 255, 255, 0.75);
-    width: 30px;
-    height: 30px;
-    border-radius: 6px;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
     cursor: pointer;
-    font-size: 0.85rem;
+    font-size: 0.9rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -556,6 +590,11 @@
   .mchat__icon-btn:hover {
     background: rgba(255, 255, 255, 0.12);
     color: #fff;
+  }
+
+  .mchat__icon-btn:focus-visible {
+    outline: 3px solid var(--site-primary, #f1ff32);
+    outline-offset: -3px;
   }
 
   .mchat__body {
@@ -585,15 +624,17 @@
     background: #fff;
     border: 1px solid #e5e7eb;
     border-radius: 999px;
-    padding: 0.35rem 0.7rem;
-    font-size: 0.78rem;
+    min-height: 36px;
+    padding: 0.4rem 0.8rem;
+    font-size: 0.8125rem;
+    line-height: 1.3;
     cursor: pointer;
     color: #111827;
     text-align: left;
   }
 
   .mchat__chip:hover {
-    border-color: #0d0d0d;
+    border-color: var(--site-dark, #0d0d0d);
   }
 
   .mchat__msg {
@@ -647,8 +688,10 @@
   }
 
   .mchat__bubble--bot :global(a) {
-    color: #0d6efd;
+    color: inherit;
+    font-weight: 700;
     text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   .mchat__bubble--bot :global(code) {
@@ -670,7 +713,7 @@
     height: 6px;
     border-radius: 50%;
     background: #9ca3af;
-    animation: mchat-blink 1.2s infinite ease-in-out;
+    animation: mchat-typing 1.2s infinite ease-in-out;
   }
 
   .mchat__typing span:nth-child(2) {
@@ -681,7 +724,7 @@
     animation-delay: 0.3s;
   }
 
-  @keyframes mchat-blink {
+  @keyframes mchat-typing {
     0%,
     80%,
     100% {
@@ -693,12 +736,28 @@
   }
 
   .mchat__error {
-    font-size: 0.78rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    font-size: 0.8125rem;
     color: #b91c1c;
     background: #fef2f2;
     border: 1px solid #fecaca;
-    border-radius: 8px;
-    padding: 0.45rem 0.6rem;
+    border-radius: 12px;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .mchat__retry {
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
   }
 
   .mchat__form {
@@ -714,10 +773,10 @@
     flex-shrink: 0;
     margin: 0;
     padding: 0 0.75rem 0.5rem;
-    border-radius: 0 0 16px 16px;
+    border-radius: 0 0 18px 18px;
     background: #fff;
     color: #6b7280;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     text-align: center;
   }
 
@@ -726,21 +785,23 @@
     min-width: 0;
     border: 1px solid #e5e7eb;
     border-radius: 999px;
+    min-height: 40px;
     padding: 0.5rem 0.85rem;
     font-size: 0.85rem;
     outline: none;
   }
 
   .mchat__input:focus {
-    border-color: #0d0d0d;
+    border-color: var(--site-dark, #0d0d0d);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--site-primary, #f1ff32) 60%, transparent);
   }
 
   .mchat__send {
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     border: none;
-    background: #0d0d0d;
+    background: var(--site-dark, #0d0d0d);
     color: #fff;
     cursor: pointer;
     flex-shrink: 0;
@@ -750,6 +811,14 @@
   .mchat__send:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  .mchat__chip:focus-visible,
+  .mchat__retry:focus-visible,
+  .mchat__send:focus-visible,
+  .mchat__nudge button:focus-visible {
+    outline: 3px solid var(--site-dark, #0d0d0d);
+    outline-offset: 2px;
   }
 
   @media (max-width: 575px) {
@@ -763,6 +832,28 @@
     .mchat__panel {
       width: calc(100vw - 1.7rem);
       height: min(70vh, 520px);
+    }
+
+    .mchat__icon-btn {
+      width: 34px;
+      height: 44px;
+    }
+
+    .mchat__chip,
+    .mchat__retry,
+    .mchat__input {
+      min-height: 44px;
+    }
+
+    .mchat__send {
+      width: 44px;
+      height: 44px;
+    }
+
+    .mchat__nudge-close {
+      width: 36px;
+      height: 44px;
+      margin: 0;
     }
   }
 

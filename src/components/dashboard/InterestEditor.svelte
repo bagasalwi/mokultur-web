@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
   import { invalidateAll } from '$app/navigation';
-  import { readerRequest, type ReaderInterest } from '$lib/reader';
+  import { ReaderError, readerRequest, type ReaderInterest } from '$lib/reader';
 
   export let interests: ReaderInterest[] = [];
   export let availableInterests: { id: ReaderInterest; label: string }[] = [];
@@ -12,6 +12,7 @@
   let error = '';
 
   async function save() {
+    if (saving) return;
     saving = true;
     error = '';
     try {
@@ -19,22 +20,22 @@
       await invalidateAll();
       dispatch('done', { saved: true });
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : 'Minat belum tersimpan. Coba lagi.';
+      error = cause instanceof ReaderError ? cause.message : 'Minat belum tersimpan. Periksa koneksimu, lalu coba lagi.';
     } finally {
       saving = false;
     }
   }
 </script>
 
-<form class="interest-editor" on:submit|preventDefault={save}>
+<form class="interest-editor" aria-busy={saving} on:submit|preventDefault={save}>
   <div class="interest-editor__head">
     <h2>Pilih minatmu</h2>
     <p>Feed "Untuk Kamu" akan lebih sering menampilkan topik ini, tetap dengan sedikit bacaan lain untuk ditemukan.</p>
   </div>
-  <fieldset disabled={saving}>
+  <fieldset>
     <legend class="visually-hidden">Minat bacaan</legend>
     <div class="interest-editor__grid">
-      {#each availableInterests as interest}
+      {#each availableInterests as interest (interest.id)}
         <label class:is-on={selected.includes(interest.id)}>
           <input type="checkbox" value={interest.id} bind:group={selected} />
           <i class="bi {selected.includes(interest.id) ? 'bi-check-lg' : 'bi-plus-lg'}" aria-hidden="true"></i>
@@ -44,7 +45,7 @@
     </div>
     {#if error}<p class="interest-editor__error" role="alert">{error}</p>{/if}
     <div class="interest-editor__actions">
-      <button class="theme-btn theme-btn--primary theme-btn--sm" type="submit">{saving ? 'Menyimpan…' : 'Simpan minat'}</button>
+      <button class="theme-btn theme-btn--primary theme-btn--sm" class:is-loading={saving} type="submit">{saving ? 'Menyimpan…' : 'Simpan minat'}</button>
       <button class="theme-btn theme-btn--see-all theme-btn--sm" type="button" on:click={() => dispatch('done', { saved: false })}>Batal</button>
     </div>
   </fieldset>

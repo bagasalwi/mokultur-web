@@ -5,6 +5,7 @@ import { LOUNGE_ENABLED } from '$lib/features';
 import { loadReader } from '$lib/server/reader';
 import type { ReaderFeed } from '$lib/reader';
 import { COOKIE_NAME } from '$lib/auth';
+import { SITE_THEME } from '$lib/server/site';
 
 export const load: PageServerLoad = async ({ setHeaders, url, fetch, parent, locals, cookies }) => {
   const preview = url.searchParams.get('preview_ads') === 'true';
@@ -12,13 +13,12 @@ export const load: PageServerLoad = async ({ setHeaders, url, fetch, parent, loc
   const { settings } = await parent();
   const animeOn = settings?.anime_enabled !== false;
   const eventOn = settings?.event_enabled !== false;
-  if (!preview) setHeaders({ 'cache-control': locals.user ? 'private, no-store' : 'public, max-age=60, stale-while-revalidate=300' });
-
   const [headlinesRes, latestRes, moreRes, tagsRes, popularRes, eventRes, writersRes, techRes, ad0Res, ad1Res, ad2Res, ad3Res, curhatanRes, threadsRes, reelsRes, seasonAnimeRes, airingRes, upcomingEventsRes, readerRes] = await Promise.allSettled([
     listArticles({ page: 1, perPage: 6 }),
     // 22, not 15: the hero takes the first few, and the desktop feed shows 15
-    // rows so it runs as long as the sidebar beside it.
-    listArticles({ page: 1, perPage: 22 }),
+    // rows so it runs as long as the sidebar beside it. Seputar Otaku lists
+    // 18 after a hero of up to 6, so it asks for two more.
+    listArticles({ page: 1, perPage: SITE_THEME === 'seputarotaku' ? 24 : 22 }),
     listArticles({ page: 2, perPage: 28 }),
     getPopularTags(15),
     // One list per tab on the popular card. Each range fails on its own, so
@@ -46,6 +46,11 @@ export const load: PageServerLoad = async ({ setHeaders, url, fetch, parent, loc
 
   const headlines = headlinesRes.status === 'fulfilled' ? headlinesRes.value.data : [];
   const latest = latestRes.status === 'fulfilled' ? latestRes.value.data : [];
+  // After the requests: a home page without stories means the API was down, and must not be cached.
+  if (!preview) {
+    const cacheControl = locals.user ? 'private, no-store' : headlines.length || latest.length ? 'public, max-age=60, stale-while-revalidate=300' : 'no-store';
+    setHeaders({ 'cache-control': cacheControl });
+  }
   const seenIds = new Set([...headlines, ...latest].map((a) => a.id));
   const moreArticles = (moreRes.status === 'fulfilled' ? moreRes.value.data : [])
     .filter((a) => !seenIds.has(a.id))

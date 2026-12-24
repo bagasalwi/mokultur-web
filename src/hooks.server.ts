@@ -3,8 +3,10 @@ import { jwtVerify } from 'jose';
 import { env } from '$env/dynamic/private';
 import { LOUNGE_ENABLED } from '$lib/features';
 import { isAnimePath } from '$lib/route-policy';
+import { SITE_NOINDEX, SITE_THEME } from '$lib/server/site';
 
 const COOKIE_NAME = 'mokultur_token';
+const MODE_COOKIE = 'so_mode';
 const SECRET_BYTES = new TextEncoder().encode(env.JWT_SECRET ?? '');
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -42,14 +44,33 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
   }
 
-  const response = await resolve(event);
+  // The theme attribute goes on <html> in the server render itself, so the
+  // themed styles apply to the first paint and hydration changes nothing.
+  // The reader's light/dark choice (the `so_mode` cookie, set by the navbar
+  // toggle) rides along the same way; without it the stylesheet follows
+  // prefers-color-scheme. data-bs-theme lets Bootstrap's own dark palette
+  // cover the controls the theme does not restyle.
+  const mode = event.cookies.get(MODE_COOKIE);
+  const modeAttrs = mode === 'dark' ? ' data-mode="dark" data-bs-theme="dark"' : mode === 'light' ? ' data-mode="light"' : '';
+  const response = await resolve(
+    event,
+    SITE_THEME === 'mokultur'
+      ? undefined
+      : { transformPageChunk: ({ html }) => html.replace('<html lang="id">', `<html lang="id" data-theme="${SITE_THEME}"${modeAttrs}>`) },
+  );
 
-  if (isAnimePath(event.url.pathname)) {
+  // A site kept out of search (SITE_NOINDEX) says so on every page, endpoint and redirect.
+  // Files in static/ never reach this hook; the vhost's own header covers those.
+  if (SITE_NOINDEX) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  } else if (isAnimePath(event.url.pathname)) {
     response.headers.set('X-Robots-Tag', 'noindex, follow');
   }
 
   if (event.locals.user) {
     response.headers.set('Cache-Control', 'private, no-store');
+  } else if (event.locals.incomplete) {
+    response.headers.set('Cache-Control', 'no-store');
   }
 
   // Let Google show large image previews (Discover, image results) site-wide;

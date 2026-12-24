@@ -15,7 +15,7 @@
   $: whatsapp = (settings?.contact_whatsapp ?? '').replace(/\D/g, '') || null;
 </script>
 
-<SideCard tone="dark" title="Punya kabar untuk kami?" headingId="side-contact" lead="Tim {siteName} terbuka untuk rilis, undangan liputan, dan kolaborasi.">
+<SideCard tone="dark" title="Punya kabar untuk kami?" titleMark="kabar" headingId="side-contact" lead="Tim {siteName} terbuka untuk rilis, undangan liputan, dan kolaborasi.">
   <ul class="contact-card">
     {#each LINKS as link (link.type)}
       <li>
@@ -59,5 +59,6 @@
   .contact-card__direct a { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 32px; color: rgba(255, 255, 255, 0.85); font-size: 0.8125rem; font-weight: 700; text-decoration: none; }
   .contact-card__direct a:hover { color: var(--site-primary, #f1ff32); }
   .contact-card a:focus-visible, .contact-card__direct a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  @media (max-width: 767px) { .contact-card__direct a { min-height: 44px; } }
   @media (prefers-reduced-motion: reduce) { .contact-card__go { transition: none; } }
 </style>

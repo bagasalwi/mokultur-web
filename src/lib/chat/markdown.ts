@@ -18,7 +18,8 @@ function escapeHtml(s: string): string {
 /** Only same-origin paths and http(s) links — blocks javascript:, data:, etc. */
 function safeHref(raw: string): string | null {
   const url = raw.trim();
-  if (url.startsWith('/')) return url;
+  // "//host" is another site, not a path on this one.
+  if (/^\/(?![/\\])/.test(url)) return url;
   if (/^https?:\/\//i.test(url)) return url;
   return null;
 }
@@ -42,6 +43,11 @@ function inline(text: string): string {
   out = out.replace(/`([^`\n]+)`/g, '<code>$1</code>');
 
   return out;
+}
+
+/** The same text without its markdown marks, for screen readers. */
+export function plainReply(src: string): string {
+  return src.replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1').replace(/[*`]/g, '');
 }
 
 export function renderMarkdown(src: string): string {

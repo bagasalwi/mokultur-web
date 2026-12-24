@@ -21,7 +21,7 @@ const API_SUBROUTES = new Set(['comments', 'related', 'view', 'story.png', 'like
 
 export const load: PageServerLoad = async ({ params, request, setHeaders, url, locals, cookies, fetch }) => {
   const id = Number(params.id);
-  if (!Number.isFinite(id) || id <= 0) throw error(404, 'Not found');
+  if (!Number.isFinite(id) || id <= 0) throw error(404, 'Artikel tidak ditemukan');
 
   const preview = url.searchParams.get('preview_ads') === 'true';
 
@@ -29,9 +29,7 @@ export const load: PageServerLoad = async ({ params, request, setHeaders, url, l
   // article. Never cache such a response: it holds draft content.
   const previewToken = url.searchParams.get('preview') ?? undefined;
 
-  if (!preview && !previewToken) {
-    setHeaders({ 'cache-control': 'public, max-age=120, stale-while-revalidate=600' });
-  } else if (previewToken) {
+  if (previewToken) {
     // The API marks the JSON noindex; the rendered page needs saying too, or a
     // shared preview link is indexable even though the article is unpublished.
     setHeaders({ 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' });
@@ -56,7 +54,7 @@ export const load: PageServerLoad = async ({ params, request, setHeaders, url, l
     if (articleRes.status === 'rejected') {
       const e = articleRes.reason;
       if (e.status === 404) throw error(404, 'Artikel tidak ditemukan');
-      throw error(500, 'Server error');
+      throw e;
     }
 
     res = articleRes.value;
@@ -65,6 +63,9 @@ export const load: PageServerLoad = async ({ params, request, setHeaders, url, l
     if (typeof (res.data as { id?: unknown } | undefined)?.id !== 'number') {
       res = await getArticle(id, '-', ifNoneMatch, previewToken);
     }
+
+    // Set once the API has answered: before that, it would also be sent with an error page.
+    if (!preview && !previewToken) setHeaders({ 'cache-control': 'public, max-age=120, stale-while-revalidate=600' });
 
     // fetch() follows the API's own 301, so a stale slug shows up as a slug mismatch, not as `redirect`.
     if ((res as any).redirect || (res.data?.slug && res.data.slug !== params.slug)) {
@@ -100,7 +101,7 @@ export const load: PageServerLoad = async ({ params, request, setHeaders, url, l
   } catch (e: any) {
     if (e.status === 301 || e.status === 302) throw e;
     if (e.status === 404) throw error(404, 'Artikel tidak ditemukan');
-    throw error(500, 'Server error');
+    throw error(503, 'Artikel ini belum bisa dimuat. Coba lagi sebentar lagi.');
   }
 };
 

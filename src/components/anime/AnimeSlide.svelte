@@ -4,40 +4,44 @@
   import { seasonLabel } from '$lib/anime';
   import AnimeScore from './AnimeScore.svelte';
   import GenreChips from './GenreChips.svelte';
+  import { typeLabel } from './labels';
 
   export let anime: AnimeCard;
   export let eyebrow: string | null = null;
-  /** Detail pages render their own <h1>, so the slide must not emit one too. */
+  /** 'h1' makes the slide the header of the detail page, in the size of the site's dark heroes. */
   export let heading: 'h1' | 'h2' | 'h3' = 'h3';
-  /** Detail hero is the page itself — nothing to link to. */
+  /** False on the detail page, where the title is the page's own heading. */
   export let linked = true;
+  /** Set on the slide a page opens with, so its poster loads first. */
+  export let eager = false;
 
   // Anime links go straight to MyAnimeList. Our own detail page still exists
   // and stays reachable by direct URL, but listings hand visitors to the
   // canonical source rather than a thinner local copy.
   $: href = anime.malUrl;
+  $: hero = heading === 'h1';
+  $: loading = (eager ? 'eager' : 'lazy') as 'eager' | 'lazy';
   $: metaLine = [
-    anime.seasonYear ? String(anime.seasonYear) : null,
-    anime.season ? seasonLabel(anime.season) : null,
-    anime.mediaType ? anime.mediaType.toUpperCase() : null,
+    [seasonLabel(anime.season), anime.seasonYear].filter(Boolean).join(' '),
+    typeLabel(anime.mediaType),
     anime.numEpisodes ? `${anime.numEpisodes} eps` : null,
   ]
     .filter(Boolean)
     .join(' · ');
 </script>
 
-<article class="slide">
+<article class="slide" class:slide--hero={hero}>
   {#if anime.image}
     <!-- Backdrop is decorative: the same artwork already appears as the poster
          with the title beside it, so alt text here would just be noise. -->
-    <img class="slide__backdrop" src={imgUrl(anime.image, 768)} srcset={imgSrcset(anime.image, 600)} sizes="100vw" alt="" aria-hidden="true" />
+    <img class="slide__backdrop" src={imgUrl(anime.image, 320)} alt="" aria-hidden="true" {loading} decoding="async" />
   {/if}
   <div class="slide__scrim"></div>
 
   <div class="slide__inner">
     <div class="slide__poster">
       {#if anime.image}
-        <img src={imgUrl(anime.image, 320)} srcset={imgSrcset(anime.image, 200)} sizes="200px" alt={anime.title} loading="lazy" decoding="async" />
+        <img src={imgUrl(anime.image, 320)} srcset={imgSrcset(anime.image, hero ? 220 : 200)} sizes={hero ? '220px' : '200px'} alt={`Poster ${anime.title}`} {loading} fetchpriority={eager ? 'high' : undefined} decoding="async" />
       {/if}
     </div>
 
@@ -76,10 +80,9 @@
   .slide {
     position: relative;
     overflow: hidden;
-    border-radius: 1rem;
+    border-radius: 18px;
     background: var(--site-dark, #14181d);
     color: #fff;
-    isolation: isolate;
     /* Sized against its own width, not the viewport's. The same slide runs
        full-width on /anime and the detail hero but only 40% wide in the
        homepage row, so a viewport media query would shrink the wrong ones. */
@@ -89,7 +92,6 @@
   .slide__backdrop {
     position: absolute;
     inset: 0;
-    z-index: -2;
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -100,13 +102,14 @@
   .slide__scrim {
     position: absolute;
     inset: 0;
-    z-index: -1;
     background:
       linear-gradient(90deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.66) 55%, rgba(0, 0, 0, 0.5) 100%),
       linear-gradient(0deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.15));
   }
 
+  /* Positioned like the two layers behind it, so it paints over them in source order. */
   .slide__inner {
+    position: relative;
     display: flex;
     align-items: center;
     gap: clamp(1rem, 3vw, 2rem);
@@ -120,7 +123,7 @@
     flex: 0 0 auto;
     width: clamp(104px, 15vw, 176px);
     aspect-ratio: 2 / 3;
-    border-radius: 0.6rem;
+    border-radius: 12px;
     overflow: hidden;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     background: rgba(255, 255, 255, 0.08);
@@ -139,11 +142,11 @@
 
   .slide__eyebrow {
     margin: 0 0 0.5rem;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 700;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--site-accent, #55ad9b);
+    color: rgba(255, 255, 255, 0.78);
   }
 
   .slide__title {
@@ -153,7 +156,7 @@
        beats the inherited white and the title disappears into the backdrop. */
     color: #fff;
     font-size: clamp(1.25rem, 3.2vw, 2.15rem);
-    font-weight: 900;
+    font-weight: 800;
     letter-spacing: -0.03em;
     line-height: 1.1;
     /* Long MAL titles would otherwise push the score block off the slide. */
@@ -170,13 +173,19 @@
   }
 
   .slide__title :global(a:hover) {
-    color: var(--site-accent, #55ad9b);
+    color: var(--site-accent, #f1ff32);
+  }
+
+  /* Inside the box: the title clips what sticks out of it. */
+  .slide__title :global(a:focus-visible) {
+    outline: 3px solid #fff;
+    outline-offset: -3px;
   }
 
   .slide__subtitle {
     margin: 0.35rem 0 0;
     font-size: 0.85rem;
-    color: rgba(255, 255, 255, 0.7);
+    color: rgba(255, 255, 255, 0.75);
     display: -webkit-box;
     -webkit-line-clamp: 1;
     line-clamp: 1;
@@ -208,6 +217,15 @@
     align-items: center;
     gap: 0.75rem;
     margin-top: 1.1rem;
+  }
+
+  .slide__actions > :global(.theme-btn) {
+    min-height: 44px;
+  }
+
+  /* Only the buttons themselves: the share dialog opens inside this row and is light. */
+  .slide__actions > :global(:is(a, button):focus-visible) {
+    outline-color: #fff;
   }
 
   /* Replaces the old max-width: 575.98px media query. A narrow phone and a
@@ -254,7 +272,6 @@
     .slide__meta :global(.score--xl) {
       padding: 0.5rem 0.8rem;
       min-width: 4.5rem;
-      border-radius: 0.6rem;
     }
 
     .slide__meta :global(.score--xl .score__value) {
@@ -300,11 +317,59 @@
     .slide__meta :global(.score--xl) {
       padding: 0.7rem 1.1rem;
       min-width: 0;
-      border-radius: 0.85rem;
     }
 
     .slide__meta :global(.score--xl .score__value) {
       font-size: 3rem;
+    }
+  }
+
+  /* The header of the detail page. A share dialog opens from inside it, and a size
+     container would pin that dialog to the slide instead of the screen, so this
+     variant answers to the viewport. */
+  .slide--hero {
+    border-radius: 28px;
+    container-type: normal;
+  }
+
+  .slide--hero .slide__inner {
+    padding: clamp(1.25rem, 3vw, 2.25rem);
+  }
+
+  .slide--hero .slide__poster {
+    width: clamp(150px, 18vw, 220px);
+  }
+
+  .slide--hero .slide__title,
+  .slide--hero .slide__subtitle {
+    display: block;
+    overflow: visible;
+    -webkit-line-clamp: none;
+    line-clamp: none;
+  }
+
+  .slide--hero .slide__title {
+    font-size: clamp(2rem, 4vw, 3rem);
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  .slide--hero .slide__subtitle {
+    font-size: 1rem;
+  }
+
+  @media (max-width: 575px) {
+    .slide--hero {
+      border-radius: 20px;
+    }
+
+    .slide--hero .slide__inner {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .slide--hero .slide__body {
+      width: 100%;
     }
   }
 </style>

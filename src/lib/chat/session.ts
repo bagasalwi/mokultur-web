@@ -61,6 +61,9 @@ export type ChatHooks = {
   onError?: (message: string) => void;
 };
 
+/** Words meant for the reader. Anything else that fails carries the browser's own, in English. */
+class ChatError extends Error {}
+
 export async function sendChat(text: string, hooks: ChatHooks = {}) {
   const content = text.trim();
   if (!content || get(busy)) return;
@@ -78,7 +81,12 @@ export async function sendChat(text: string, hooks: ChatHooks = {}) {
     return;
   }
 
-  messages.update((list) => [...list, { role: 'user', content }, { role: 'assistant', content: '' }]);
+  messages.update((list) => {
+    // After a failed answer the question is still the last message: sent again, it takes its own place.
+    const last = list[list.length - 1];
+    const kept = last?.role === 'user' && last.content === content ? list.slice(0, -1) : list;
+    return [...kept, { role: 'user', content }, { role: 'assistant', content: '' }];
+  });
   busy.set(true);
   persist();
   hooks.onWaiting?.();
@@ -100,10 +108,10 @@ export async function sendChat(text: string, hooks: ChatHooks = {}) {
 
     if (res.status === 429) {
       const body = await res.json().catch(() => ({}));
-      throw new Error(body.error ?? 'Kebanyakan pesan, coba lagi nanti ya.');
+      throw new ChatError(body.error ?? 'Kebanyakan pesan, coba lagi nanti ya.');
     }
     if (!res.ok || !res.body) {
-      throw new Error('Lagi ada gangguan. Coba lagi sebentar lagi ya.');
+      throw new ChatError('Lagi ada gangguan. Coba lagi sebentar lagi ya.');
     }
 
     const reader = res.body.getReader();
@@ -126,21 +134,23 @@ export async function sendChat(text: string, hooks: ChatHooks = {}) {
         const payload = trimmed.slice(5).trim();
         if (payload === '[DONE]') continue;
 
+        let parsed;
         try {
-          const parsed = JSON.parse(payload);
-          if (parsed.error) throw new Error(parsed.error);
-          if (isMokuExpression(parsed.expr)) {
-            expression = parsed.expr;
-            hooks.onExpression?.(expression);
-          }
-          if (parsed.delta) {
-            reply += parsed.delta;
-            setReply(reply);
-            hooks.onText?.(stripExpressionTags(reply), first);
-            first = false;
-          }
-        } catch (e) {
-          if (e instanceof Error && e.message && !e.message.startsWith('Unexpected')) throw e;
+          parsed = JSON.parse(payload);
+        } catch {
+          continue; // a broken line; the next one may be fine
+        }
+        if (!parsed) continue;
+        if (parsed.error) throw new ChatError(parsed.error);
+        if (isMokuExpression(parsed.expr)) {
+          expression = parsed.expr;
+          hooks.onExpression?.(expression);
+        }
+        if (parsed.delta) {
+          reply += parsed.delta;
+          setReply(reply);
+          hooks.onText?.(stripExpressionTags(reply), first);
+          first = false;
         }
       }
     }
@@ -154,7 +164,10 @@ export async function sendChat(text: string, hooks: ChatHooks = {}) {
     hooks.onDone?.(expression, reply);
   } catch (e) {
     messages.update((list) => list.slice(0, -1));
-    const message = e instanceof Error ? e.message : 'Ada yang salah. Coba lagi ya.';
+    const message =
+      e instanceof ChatError ? e.message
+      : e instanceof TypeError ? 'Koneksinya terputus. Periksa internetmu, lalu coba lagi ya.'
+      : 'Ada yang salah. Coba lagi ya.';
     chatError.set(message);
     hooks.onError?.(message);
   } finally {

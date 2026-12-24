@@ -23,7 +23,14 @@
   onMount(() => {
     const close = (e: Event) => {
       if (!menu?.open) return;
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menu.contains(e.target as Node)) menu.open = false;
+      if (e instanceof KeyboardEvent) {
+        if (e.key !== 'Escape') return;
+        // Closing hides the links, so focus goes back to the button first.
+        if (menu.contains(document.activeElement)) menu.querySelector('summary')?.focus();
+        menu.open = false;
+      } else if (!menu.contains(e.target as Node)) {
+        menu.open = false;
+      }
     };
     document.addEventListener('click', close);
     document.addEventListener('keydown', close);
@@ -35,7 +42,7 @@
 </script>
 
 {#if google}
-  <details class="atc" class:atc--dark={tone === 'on-dark'} bind:this={menu}>
+  <details class="atc" class:atc--dark={tone === 'on-dark'} class:atc--end={compact} bind:this={menu}>
     <summary
       class="theme-btn theme-btn--see-all theme-btn--sm"
       class:theme-btn--on-dark={tone === 'on-dark'}
@@ -65,7 +72,7 @@
     min-width: 220px;
     padding: 0.35rem;
     border: 1px solid #e5e7eb;
-    border-radius: 14px;
+    border-radius: 12px;
     background: #fff;
     box-shadow: 0 16px 40px rgba(10, 10, 10, 0.16);
   }
@@ -73,9 +80,9 @@
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 0.75rem;
-    border-radius: 10px;
+    border-radius: 8px;
     color: #1a1a1a;
     font-size: 0.875rem;
     font-weight: 700;
@@ -85,4 +92,12 @@
   .atc__menu a:hover,
   .atc__menu a:focus-visible { background: #f3f4f6; outline: none; }
   .atc__menu a:focus-visible { box-shadow: inset 0 0 0 2px var(--site-dark, #111); }
+
+  /* On an agenda row the button sits at the right edge, so the menu opens inwards. */
+  .atc--end .atc__menu { right: 0; left: auto; }
+  @media (max-width: 767px) {
+    /* On phones it hangs from the row of buttons (.row-ev__actions) instead. */
+    .atc--end { position: static; }
+    .atc--end .atc__menu { right: auto; left: 0; }
+  }
 </style>

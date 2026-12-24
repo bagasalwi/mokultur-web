@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onMount } from 'svelte';
+  import { afterNavigate, invalidateAll } from '$app/navigation';
   import { page } from '$app/stores';
   import { avatarUrl, initials, roleLabel } from '$lib/user';
   import BottomNav from '$components/dashboard/BottomNav.svelte';
@@ -15,6 +16,13 @@
   $: current = $page.url.pathname;
 
   let editing = false;
+  let toggle: HTMLButtonElement;
+  let tabList: HTMLElement;
+
+  function closeEditor() {
+    editing = false;
+    toggle?.focus();
+  }
 
   $: tabs = [
     { href: '/dashboard', label: 'Untuk Kamu', icon: 'bi-stars', count: null as number | null, show: true },
@@ -32,7 +40,7 @@
     { href: '/dashboard/tersimpan', label: 'Tersimpan', icon: 'bi-bookmark' },
     { href: '/dashboard/riwayat', label: 'Riwayat', icon: 'bi-clock-history' },
     ...(profile.canWrite ? [{ href: '/dashboard/artikel', label: 'Artikel', icon: 'bi-file-text' }] : []),
-    { href: '/dashboard/account', label: 'Akun', icon: 'bi-person-gear' },
+    { href: '/dashboard/account', label: 'Pengaturan', icon: 'bi-gear' },
   ];
 
   /*
@@ -40,79 +48,98 @@
    * button can lift clear of it. Set on <body> so it goes away the moment we
    * navigate out of the dashboard.
    */
-  onMount(() => document.body.classList.add('has-bottom-nav'));
-  onDestroy(() => {
-    if (typeof document !== 'undefined') document.body.classList.remove('has-bottom-nav');
+  onMount(() => {
+    document.body.classList.add('has-bottom-nav');
+    return () => document.body.classList.remove('has-bottom-nav');
+  });
+
+  // On a phone the row is wider than the screen; keep the open tab in sight.
+  afterNavigate(() => {
+    const tab = tabList?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!tab) return;
+    const row = tabList.getBoundingClientRect();
+    const box = tab.getBoundingClientRect();
+    tabList.scrollLeft += box.left - row.left - (row.width - box.width) / 2;
   });
 </script>
 
 <svelte:head>
-  <meta name="robots" content="noindex, nofollow" />
+  {#if !$page.data.site?.noindex}<meta name="robots" content="noindex, nofollow" />{/if}
 </svelte:head>
 
-<header class="me-hero">
-  <div class="container-xl">
-    <div class="me-hero__top">
-      <div class="me-hero__who">
-        {#if profile.img}
-          <img class="me-hero__avatar" src={avatarUrl(profile.img)} alt="" width="56" height="56" />
-        {:else}
-          <span class="me-hero__avatar me-hero__avatar--text" aria-hidden="true">{initials(profile.name)}</span>
-        {/if}
-        <div class="me-hero__text">
-          <h1>Halo, {firstName}!</h1>
-          <p>
-            {#if profile.username}<span>@{profile.username}</span>{/if}
-            <span class="me-hero__role">{roleLabel(profile.roleName)}</span>
-            {#if profile.isVerified}<span class="me-hero__verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Terverifikasi</span>{/if}
-          </p>
+<div class="me-space">
+  <header class="me-hero">
+    <div class="container-xl">
+      <div class="me-hero__top">
+        <div class="me-hero__who">
+          {#if profile.img}
+            <img class="me-hero__avatar" src={avatarUrl(profile.img)} alt="" width="56" height="56" />
+          {:else}
+            <span class="me-hero__avatar me-hero__avatar--text" aria-hidden="true">{initials(profile.name)}</span>
+          {/if}
+          <div class="me-hero__text">
+            <h1>Halo, {firstName}!</h1>
+            <p>
+              {#if profile.username}<span>@{profile.username}</span>{/if}
+              <span class="me-hero__role">{roleLabel(profile.roleName)}</span>
+              {#if profile.isVerified}<span class="me-hero__verified"><i class="bi bi-patch-check-fill" aria-hidden="true"></i> Terverifikasi</span>{/if}
+            </p>
+          </div>
+        </div>
+        <div class="me-hero__actions">
+          {#if profile.username}
+            <a class="theme-btn theme-btn--see-all theme-btn--on-dark theme-btn--sm" href="/@{profile.username}">Profil publik <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+          {/if}
         </div>
       </div>
-      <div class="me-hero__actions">
-        {#if profile.username}
-          <a class="theme-btn theme-btn--see-all theme-btn--on-dark theme-btn--sm" href="/@{profile.username}">Profil publik <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+
+      <div class="me-hero__interests">
+        <span class="me-hero__label">Minatmu</span>
+        {#if data.interestsFailed}
+          <span class="me-hero__empty" role="status">Belum bisa dimuat.</span>
+        {:else if interestLabels.length}
+          <ul>{#each interestLabels as label (label)}<li>{label}</li>{/each}</ul>
+        {:else}
+          <span class="me-hero__empty">Belum dipilih, jadi feed masih berisi bacaan terbaru.</span>
+        {/if}
+        {#if data.interestsFailed}
+          <button type="button" class="theme-btn theme-btn--primary theme-btn--sm" on:click={() => invalidateAll()}>
+            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Muat ulang minat
+          </button>
+        {:else}
+          <button type="button" class="theme-btn theme-btn--primary theme-btn--sm" bind:this={toggle} aria-expanded={editing} aria-controls={editing ? 'me-editor' : undefined} on:click={() => (editing = !editing)}>
+            <i class="bi bi-sliders" aria-hidden="true"></i> {interestLabels.length ? 'Ubah minat' : 'Pilih minat'}
+          </button>
         {/if}
       </div>
     </div>
+  </header>
 
-    <div class="me-hero__interests">
-      <span class="me-hero__label">Minatmu</span>
-      {#if interestLabels.length}
-        <ul>{#each interestLabels as label}<li>{label}</li>{/each}</ul>
-      {:else}
-        <span class="me-hero__empty">Belum dipilih — feed masih berisi bacaan terbaru.</span>
-      {/if}
-      <button type="button" class="theme-btn theme-btn--primary theme-btn--sm" aria-expanded={editing} on:click={() => (editing = !editing)}>
-        <i class="bi bi-sliders" aria-hidden="true"></i> {interestLabels.length ? 'Ubah minat' : 'Pilih minat'}
-      </button>
+  {#if editing && !data.interestsFailed}
+    <div class="container-xl me-editor" id="me-editor">
+      <InterestEditor interests={data.interests} availableInterests={data.availableInterests} on:done={closeEditor} />
     </div>
-  </div>
-</header>
+  {/if}
 
-{#if editing}
-  <div class="container-xl me-editor">
-    <InterestEditor interests={data.interests} availableInterests={data.availableInterests} on:done={() => (editing = false)} />
-  </div>
-{/if}
+  <nav class="me-tabs" aria-label="Ruang personal">
+    <div class="container-xl">
+      <ul bind:this={tabList}>
+        {#each tabs as tab (tab.href)}
+          <li>
+            <a href={tab.href} class:is-active={isActive(tab.href, current)} aria-current={isActive(tab.href, current) ? 'page' : undefined}>
+              <i class="bi {tab.icon}" aria-hidden="true"></i>
+              {tab.label}
+              {#if tab.count}<span class="me-tabs__count">{tab.count}</span>{/if}
+            </a>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  </nav>
 
-<nav class="me-tabs" aria-label="Ruang personal">
-  <div class="container-xl">
-    <ul>
-      {#each tabs as tab}
-        <li>
-          <a href={tab.href} class:is-active={isActive(tab.href, current)} aria-current={isActive(tab.href, current) ? 'page' : undefined}>
-            <i class="bi {tab.icon}" aria-hidden="true"></i>
-            {tab.label}
-            {#if tab.count}<span class="me-tabs__count">{tab.count}</span>{/if}
-          </a>
-        </li>
-      {/each}
-    </ul>
+  <div class="container-xl me-main">
+    <slot />
   </div>
-</nav>
-
-<div class="container-xl me-main">
-  <slot />
 </div>
 
 <BottomNav items={bottomNav} />
@@ -123,7 +150,7 @@
     padding: 1.5rem 0 1.1rem;
     color: #fff;
     background:
-      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #a51d2d) 70%, transparent), transparent 32%),
+      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #f1ff32) 70%, transparent), transparent 32%),
       linear-gradient(135deg, var(--site-dark, #0a0a0a) 0%, #101827 55%, #1f2937 100%);
   }
   .me-hero__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; }
@@ -142,7 +169,7 @@
     background: var(--site-primary, #f1ff32);
     color: var(--site-primary-contrast, #111);
     font-size: 1.125rem;
-    font-weight: 900;
+    font-weight: 800;
   }
   .me-hero__text { min-width: 0; }
   .me-hero__text h1 { margin: 0; font-size: clamp(1.25rem, 2.2vw, 1.625rem); font-weight: 800; letter-spacing: -0.02em; color: #fff; }
@@ -152,11 +179,13 @@
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.1);
     color: #fff;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 700;
   }
   .me-hero__verified { color: var(--site-primary, #f1ff32); font-weight: 700; font-size: 0.75rem; }
   .me-hero__actions { display: flex; gap: 0.5rem; }
+  /* The button sits on the hero's glow, so it brings its own dark ground. */
+  .me-hero__actions .theme-btn--on-dark:not(:hover, :focus-visible, :active) { background: rgba(10, 10, 10, 0.55); }
 
   .me-hero__interests {
     display: flex;
@@ -180,13 +209,13 @@
   .me-hero__empty { font-size: 0.8125rem; color: rgba(255, 255, 255, 0.72); }
   .me-hero__interests .theme-btn { margin-left: auto; box-shadow: none; }
 
-  .me-editor { margin-top: 1.25rem; }
+  .me-editor { margin-top: 1.25rem; margin-bottom: 0.75rem; }
 
   .me-tabs {
     position: sticky;
-    top: 0;
+    top: var(--site-header-h, 94px);
     z-index: 5;
-    background: #fff;
+    background: var(--bs-body-bg, #fff);
     border-bottom: 1px solid #ececec;
   }
   .me-tabs ul {
@@ -227,20 +256,33 @@
   .me-tabs a:hover { color: #1a1a1a; }
   .me-tabs a.is-active { color: #1a1a1a; }
   .me-tabs a.is-active::after { background: var(--site-primary, #f1ff32); }
-  .me-tabs a.is-active i { color: #1a1a1a; }
-  .me-tabs a:focus-visible { outline: 3px solid var(--site-dark, #111); outline-offset: -3px; border-radius: 8px; }
+  .me-tabs a:focus-visible { outline: 3px solid currentColor; outline-offset: -3px; border-radius: 8px; }
   .me-tabs__count {
     min-width: 1.25rem;
     padding: 0 0.35rem;
     border-radius: 999px;
-    background: #f3f4f6;
-    color: #1a1a1a;
-    font-size: 0.6875rem;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    font-size: 0.75rem;
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
 
   .me-main { padding-top: 1.5rem; padding-bottom: 3rem; }
+
+  .me-hero :is(a, button):focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  /* :where keeps this below a site theme's own focus colour. */
+  :global(.me-main :where(a, button):focus-visible),
+  :global(.me-main .theme-btn:focus-visible) { outline: 3px solid var(--site-dark, #111111); outline-offset: 2px; }
+  :global(.me-main .me-card--dark .theme-btn:focus-visible) { outline-color: #fff; }
+
+  /* The bottom bar already keeps these links at hand on a phone. */
+  @media (max-width: 860px) {
+    .me-tabs { position: static; }
+  }
+
+  @media (max-width: 767px) {
+    .me-space :global(.theme-btn) { min-height: 44px; }
+  }
 
   @media (max-width: 575px) {
     .me-hero { padding: 1.25rem 0 1rem; }

@@ -24,11 +24,13 @@ export const load: PageServerLoad = async ({ params, setHeaders, parent }) => {
   setHeaders({ 'cache-control': 'no-store' });
 
   const [res, upcoming] = await Promise.all([
-    getEvent(params.slug).catch(() => null),
+    getEvent(params.slug).catch((e: { status?: number }) =>
+      e?.status === 404
+        ? error(404, 'Event tidak ditemukan')
+        : error(503, 'Event ini belum bisa dimuat. Coba lagi sebentar lagi.'),
+    ),
     listEvents('upcoming', 6).catch(() => null),
   ]);
-
-  if (!res) throw error(404, 'Event tidak ditemukan');
 
   return {
     event: res.data,

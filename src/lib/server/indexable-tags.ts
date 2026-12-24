@@ -1,3 +1,5 @@
+import { INTERNAL_API_URL } from '$lib/server/site';
+
 /*
  * Which tag pages are worth a crawler's visit.
  *
@@ -11,7 +13,7 @@
  */
 
 // Same loopback address src/lib/server/sitemap.ts uses.
-const SITEMAP = 'http://127.0.0.1:3001/sitemaps/pages.xml';
+const SITEMAP = `${INTERNAL_API_URL}/sitemaps/pages.xml`;
 const FRESH_FOR = 10 * 60 * 1000;
 const RETRY_AFTER = 60 * 1000;
 

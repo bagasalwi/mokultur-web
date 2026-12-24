@@ -61,10 +61,10 @@
      the same recipe as .home-collab-card and the archive header. */
   .home-pick__panel {
     padding: 1.5rem;
-    border-radius: 20px;
+    border-radius: 18px;
     color: #fff;
     background:
-      radial-gradient(circle at top right, color-mix(in srgb, var(--site-accent-glow, #a51d2d) 70%, transparent), transparent 30%),
+      radial-gradient(circle at top right, color-mix(in srgb, var(--site-accent-glow, #f1ff32) var(--home-pick-glow, 70%), transparent), transparent 30%),
       linear-gradient(135deg, var(--site-dark, #0a0a0a) 0%, #101827 52%, #1f2937 100%);
     box-shadow: 0 12px 32px rgba(10, 10, 10, 0.14);
   }
@@ -88,9 +88,9 @@
   }
   .home-pick__title mark {
     padding: 0 0.3em;
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--site-primary, #f1ff32);
-    color: var(--site-primary-contrast, #111);
+    color: var(--site-primary-contrast, #111111);
   }
   .home-pick__sub { margin: 0.375rem 0 0; font-size: 0.875rem; color: rgba(255, 255, 255, 0.72); }
   .home-pick__cta { min-height: 40px; box-shadow: none; }
@@ -105,11 +105,11 @@
   }
 
   .home-pick__card { display: flex; flex-direction: column; gap: 0.4rem; height: 100%; color: inherit; text-decoration: none; }
-  .home-pick__card:focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 10px; }
+  .home-pick__card:focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 12px; }
   .home-pick__media {
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    border-radius: 10px;
+    border-radius: 12px;
     background: rgba(255, 255, 255, 0.06);
     margin-bottom: 0.25rem;
   }
@@ -122,7 +122,7 @@
   }
   .home-pick__cat {
     align-self: flex-start;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -141,7 +141,7 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .home-pick__meta { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: auto; font-size: 0.75rem; color: rgba(255, 255, 255, 0.62); }
+  .home-pick__meta { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: auto; font-size: 0.75rem; color: rgba(255, 255, 255, 0.72); }
 
   @media (hover: hover) {
     .home-pick__card:hover img { transform: scale(1.04); }
@@ -152,9 +152,13 @@
   @media (max-width: 991px) {
     .home-pick__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  @media (max-width: 767px) {
+    .home-pick__cta { min-height: 44px; }
+  }
   @media (max-width: 575px) {
     .home-pick { padding: 1rem 0; }
-    .home-pick__panel { padding: 1rem; border-radius: 16px; }
+    /* The heading reaches under the glow here, so it has to stay faint. */
+    .home-pick__panel { --home-pick-glow: 30%; padding: 1rem; }
     .home-pick__title { font-size: 1.25rem; }
     .home-pick__cta { width: 100%; justify-content: center; }
     .home-pick__grid { gap: 1rem 0.75rem; }

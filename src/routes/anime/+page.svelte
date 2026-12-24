@@ -1,190 +1,197 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  import { absoluteUrl, buildPageTitle } from '$lib/seo';
-  import { ANIME_SEASONS, formatAirDate, seasonLabel } from '$lib/anime';
-  import AnimeCard from '$components/anime/AnimeCard.svelte';
-  import Carousel from '$components/ui/Carousel.svelte';
-  import AnimeSlide from '$components/anime/AnimeSlide.svelte';
-  import AiringTodaySection from '$components/anime/AiringTodaySection.svelte';
-  import SectionHead from '$components/ui/SectionHead.svelte';
-  import TastePromoCard from '$components/anime/TastePromoCard.svelte';
+  import { afterNavigate, invalidateAll, replaceState } from '$app/navigation';
+  import Seo from '$components/common/Seo.svelte';
   import ArticleCard from '$components/common/ArticleCard.svelte';
+  import PageHeader from '$components/ui/PageHeader.svelte';
+  import SectionHead from '$components/ui/SectionHead.svelte';
+  import Carousel from '$components/ui/Carousel.svelte';
+  import AiringTodaySection from '$components/anime/AiringTodaySection.svelte';
+  import AnimeCard from '$components/anime/AnimeCard.svelte';
   import AnimeShare from '$components/anime/AnimeShare.svelte';
-  import { page } from '$app/stores';
-  import { replaceState } from '$app/navigation';
-  import { getTopAnime, type AnimeCard as AnimeCardType } from '$lib/api';
+  import AnimeSlide from '$components/anime/AnimeSlide.svelte';
+  import TastePromoCard from '$components/anime/TastePromoCard.svelte';
+  import { ANIME_SEASONS, animeSlug, formatAirDate, seasonLabel } from '$lib/anime';
+  import { getTopAnime, type AnimeCard as AnimeCardType, type AnimeEpisodeCard } from '$lib/api';
+  import { absoluteUrl } from '$lib/seo';
 
   export let data: PageData;
 
-  $: siteName = data.settings?.site_name ?? 'Mokultur';
-  $: canonical = absoluteUrl('/anime');
-  $: shareUrl = absoluteUrl($page.url.pathname + $page.url.search);
+  type Mode = 'genre' | 'season';
 
-  $: seasonHeading = data.currentSeason
-    ? `${seasonLabel(data.currentSeason.season)} ${data.currentSeason.year}`
-    : 'Season Ini';
-
-  // Whichever filter the visitor arrived with stays open, so a shared link
-  // lands on the tab that produced it.
-  let mode: 'genre' | 'season' = data.seasonFilter.season ? 'season' : 'genre';
-
-  // Form state, seeded from the server load so a shared URL renders its results
-  // immediately and the selects show what produced them.
-  let genreYear: number | '' = data.genreFilter.year ?? '';
-  let genreSlug = data.genreFilter.genre ?? '';
-  let seasonYear: number | '' = data.seasonFilter.year ?? '';
-  let seasonValue = data.seasonFilter.season ?? '';
-
-  type Results = {
+  /** A list on screen with the filter that produced it; by then the form may say something else. */
+  interface Results {
     items: AnimeCardType[];
-    label: string;
     syncing: boolean;
-  } | null;
+    year: number;
+    value: string;
+  }
 
-  let genreResults: Results = data.genreResults
-    ? { items: data.genreResults, label: `${data.genreFilter.genre} · ${data.genreFilter.year}`, syncing: false }
-    : null;
-  let seasonResults: Results = data.seasonResults
-    ? {
-        items: data.seasonResults,
-        label: `${seasonLabel(data.seasonFilter.season)} · ${data.seasonFilter.year}`,
-        syncing: false,
-      }
-    : null;
+  const MODES: Mode[] = ['genre', 'season'];
+  const TOP_LIMIT = 5;
+  const LOAD_ERROR = 'Data belum bisa dimuat. Periksa koneksi internetmu, lalu tekan Tampilkan lagi.';
+  const title = 'Anime Musim Ini: Jadwal Tayang dan Skor Tertinggi';
+  const trail = [{ name: 'Anime', path: '/anime' }];
 
-  let loading: 'genre' | 'season' | null = null;
+  $: siteName = data.settings?.site_name ?? 'Mokultur';
+  $: hasQuiz = data.settings?.quiz_enabled !== false;
+  $: seasonName = data.currentSeason ? `${seasonLabel(data.currentSeason.season)} ${data.currentSeason.year}` : 'Musim Ini';
+  $: description = `Anime terbaik musim ini, jadwal tayang hari ini dalam WIB, episode terbaru berskor tinggi, dan berita anime pilihan redaksi ${siteName}.`;
+  $: jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: title,
+    description,
+    url: absoluteUrl('/anime'),
+    mainEntity: {
+      '@type': 'ItemList',
+      name: `Anime terbaik ${seasonName}`,
+      itemListElement: data.seasonTop.map((a, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        url: absoluteUrl(`/anime/${a.malId}/${animeSlug(a.title)}`),
+        name: a.title,
+      })),
+    },
+  };
+
+  let mode: Mode = 'genre';
+  let year: number | '' = '';
+  let genre = '';
+  let season = '';
+  let results: Partial<Record<Mode, Results>> = {};
+  let loading = false;
   let error = '';
+  let announcement = '';
 
-  /**
-   * Keep the query string in step with what is on screen without navigating.
-   * The share buttons read the URL, so a result the visitor is looking at has
-   * to be linkable — that is why this uses replaceState rather than dropping
-   * the params entirely.
-   */
+  function labelOf(kind: Mode, shown: { year: number; value: string }): string {
+    const name = kind === 'genre' ? data.genres.find((g) => g.slug === shown.value)?.name : seasonLabel(shown.value);
+    return `${name ?? shown.value} ${shown.year}`;
+  }
+
+  /** The query that reproduces a list; the server reads the same names. */
+  function filterQuery(kind: Mode, shown: { year: number; value: string }): string {
+    return `${kind}Year=${shown.year}&${kind}=${encodeURIComponent(shown.value)}`;
+  }
+
+  $: blocks = MODES.flatMap((kind) => {
+    const shown = results[kind];
+    return shown ? [{ kind, label: labelOf(kind, shown), ...shown }] : [];
+  });
+
+  /** The form and the lists as the address describes them, so a shared link opens on its own result. */
+  function seed() {
+    const { genreFilter, seasonFilter, genreResults, seasonResults } = data;
+    const asked = seasonFilter.season ? seasonFilter.year : genreFilter.year;
+    mode = seasonFilter.season ? 'season' : 'genre';
+    year = asked && data.years.includes(asked) ? asked : '';
+    genre = genreFilter.genre;
+    season = seasonFilter.season;
+    results = {
+      genre: genreResults && genreFilter.year ? { ...genreResults, year: genreFilter.year, value: genreFilter.genre } : undefined,
+      season: seasonResults && seasonFilter.year ? { ...seasonResults, year: seasonFilter.year, value: seasonFilter.season } : undefined,
+    };
+    error = data.finderFailed ? LOAD_ERROR : '';
+  }
+
+  seed();
+  // Genre chips link back to this page, which then keeps its state and only receives new data.
+  afterNavigate(seed);
+
+  let retrying = false;
+
+  async function retry() {
+    retrying = true;
+    try {
+      await invalidateAll();
+    } finally {
+      retrying = false;
+    }
+    seed();
+  }
+
+  // The address follows the lists on screen, so copying it shares them.
   function syncUrl() {
-    const q = new URLSearchParams();
-    if (genreYear && genreSlug) {
-      q.set('genreYear', String(genreYear));
-      q.set('genre', genreSlug);
-    }
-    if (seasonYear && seasonValue) {
-      q.set('seasonYear', String(seasonYear));
-      q.set('season', seasonValue);
-    }
-    const search = q.toString();
-    replaceState(search ? `?${search}` : $page.url.pathname, {});
+    const query = MODES.flatMap((kind) => {
+      const shown = results[kind];
+      return shown ? [filterQuery(kind, shown)] : [];
+    });
+    replaceState(`?${query.join('&')}`, {});
   }
 
-  async function submitGenre() {
-    if (!genreYear || !genreSlug) return;
-    loading = 'genre';
-    error = '';
+  async function submit() {
+    const kind = mode;
+    const value = kind === 'genre' ? genre : season;
+    if (loading || !year || !value) return;
 
+    const asked = year;
+    loading = true;
+    error = '';
+    announcement = '';
     try {
-      const res = await getTopAnime({ year: Number(genreYear), genre: genreSlug, limit: 5 });
-      const name = typeof res.genre === 'object' && res.genre ? res.genre.name : genreSlug;
-      genreResults = { items: res.data, label: `${name} · ${genreYear}`, syncing: Boolean(res.syncing) };
+      const res = await getTopAnime(
+        kind === 'genre' ? { year: asked, genre: value, limit: TOP_LIMIT } : { year: asked, season: value, limit: TOP_LIMIT }
+      );
+      results = { ...results, [kind]: { items: res.data, syncing: Boolean(res.syncing), year: asked, value } };
+      announcement = `${res.data.length} anime untuk ${labelOf(kind, { year: asked, value })}`;
       syncUrl();
     } catch {
-      error = 'Gagal memuat data. Coba lagi.';
+      error = LOAD_ERROR;
     } finally {
-      loading = null;
+      loading = false;
     }
   }
 
-  async function submitSeason() {
-    if (!seasonYear || !seasonValue) return;
-    loading = 'season';
-    error = '';
-
-    try {
-      const res = await getTopAnime({ year: Number(seasonYear), season: seasonValue, limit: 5 });
-      seasonResults = {
-        items: res.data,
-        label: `${seasonLabel(seasonValue)} · ${seasonYear}`,
-        syncing: Boolean(res.syncing),
-      };
-      syncUrl();
-    } catch {
-      error = 'Gagal memuat data. Coba lagi.';
-    } finally {
-      loading = null;
-    }
+  function episodeMeta(item: AnimeEpisodeCard): string {
+    const date = formatAirDate(item.latestEpisode.airedAt);
+    return `Ep ${item.latestEpisode.number}${date ? ` · ${date}` : ''}`;
   }
-
-  const description =
-    'Top season berjalan, jadwal tayang hari ini, episode terbaru berskor tinggi, dan berita anime pilihan redaksi.';
 </script>
 
-<svelte:head>
-  <title>{buildPageTitle('Anime', siteName)}</title>
-  <meta name="description" content={description} />
-  <link rel="canonical" href={canonical} />
-  <meta property="og:title" content={buildPageTitle('Anime', siteName)} />
-  <meta property="og:description" content={description} />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content={canonical} />
-  <meta name="twitter:card" content="summary_large_image" />
-</svelte:head>
+<Seo {title} {description} path="/anime" {trail} jsonLd={[jsonLd]} />
 
-<div class="container-xl py-4">
-  <header class="anime-head mb-4">
-    <p class="anime-head__eyebrow">Anime</p>
-    <h1 class="anime-head__title">Anime</h1>
-    <p class="anime-head__desc">{description}</p>
-
-    <div class="anime-head__links">
-      <a class="theme-btn theme-btn--primary theme-btn--sm" href="/anime/selera">
-        <i class="bi bi-stars me-2"></i>Cari selera anime kamu
-      </a>
-      <a class="theme-btn theme-btn--surface theme-btn--sm" href="/anime/musim">
-        <i class="bi bi-calendar3 me-2"></i>Jadwal per musim
-      </a>
-    </div>
-  </header>
-
-  <!-- Hero: top season berjalan -->
-  {#if data.seasonTop.length}
-    <section class="mb-5 anime-pair" aria-label={`Top anime ${seasonHeading}`}>
-      <div class="anime-pair__main">
-        <div class="anime-season-card">
-          <Carousel items={data.seasonTop} label={`Yang terbaik ${seasonHeading}`} let:item>
-            <AnimeSlide anime={item} eyebrow={`Yang Terbaik · ${seasonHeading}`} />
-          </Carousel>
-
-          <!-- Inside the card rather than floating under it, where it read as
-               belonging to the page instead of to this carousel. -->
-          <div class="anime-season-card__share">
-            <AnimeShare list="season" url={absoluteUrl('/anime')} title={`Top 5 Anime ${seasonHeading} — ${siteName}`} />
-          </div>
-        </div>
-      </div>
-
-      <!-- The quiz sits beside the season carousel: someone weighing what to
-           watch is exactly who it is for, and it reads better at 40% than as a
-           banner of its own. -->
-      {#if data.settings?.quiz_enabled !== false}
-        <div class="anime-pair__side">
-          <TastePromoCard />
-        </div>
+<div class="page-shell container-xl">
+  <PageHeader title="Anime" lead="Jelajah" {description} {trail}>
+    <svelte:fragment slot="tools">
+      {#if hasQuiz}
+        <a class="theme-btn theme-btn--primary theme-btn--sm" href="/anime/selera"><i class="bi bi-stars" aria-hidden="true"></i> Cari selera anime kamu</a>
       {/if}
+      <a class="theme-btn theme-btn--surface theme-btn--sm" href="/anime/musim"><i class="bi bi-calendar3" aria-hidden="true"></i> Jadwal per musim</a>
+    </svelte:fragment>
+  </PageHeader>
+
+  {#if data.incomplete}
+    <div class="empty-state anime-block" role="alert">
+      <h2>Sebagian halaman ini belum bisa dimuat</h2>
+      <p>Data anime sedang tidak bisa diambil. Coba lagi sebentar lagi.</p>
+      <button type="button" class="theme-btn theme-btn--primary" aria-busy={retrying} on:click={retry}>{retrying ? 'Memuat…' : 'Coba lagi'}</button>
+    </div>
+  {/if}
+
+  {#if data.seasonTop.length}
+    <section class="anime-block" aria-labelledby="anime-top">
+      <SectionHead title="Yang Terbaik {seasonName}" sub="Skor MyAnimeList tertinggi di musim yang sedang berjalan." headingId="anime-top" mark={seasonName}>
+        <AnimeShare slot="action" list="season" url={absoluteUrl('/anime')} title={`Top 5 anime ${seasonName} di ${siteName}`} />
+      </SectionHead>
+
+      <!-- The quiz sits beside the season carousel: someone weighing what to watch is exactly who it is for. -->
+      <div class="anime-pair" class:anime-pair--solo={!hasQuiz}>
+        <Carousel items={data.seasonTop} label="Anime dengan skor tertinggi" let:item let:index>
+          <AnimeSlide anime={item} eager={index === 0} />
+        </Carousel>
+        {#if hasQuiz}<TastePromoCard />{/if}
+      </div>
     </section>
   {/if}
 
-  <!-- Full width, nine entries as 3-3-3. In the narrow slot it only had room
-       for a stack of four. -->
   <AiringTodaySection anime={data.airingToday} day={data.airingDay} perCard={9} columns={3} limit={18} />
 
-  <!-- Liputan anime dari redaksi sendiri: the reason this page is not just a
-       MyAnimeList mirror. -->
+  <!-- The newsroom's own coverage: the reason this page is not just a MyAnimeList mirror. -->
   {#if data.animeArticles.length}
-    <section class="mb-5">
-      <SectionHead title="Berita Anime" sub="Liputan dan ulasan anime dari redaksi Mokultur.">
-        <a slot="action" href="/category/anime" class="theme-btn theme-btn--see-all theme-btn--sm flex-shrink-0">
-          Lihat Semua <i class="bi bi-arrow-right"></i>
-        </a>
+    <section class="anime-block" aria-labelledby="anime-news">
+      <SectionHead title="Berita Anime" sub={`Liputan dan ulasan anime dari redaksi ${siteName}.`} headingId="anime-news">
+        <a slot="action" class="theme-btn theme-btn--see-all theme-btn--sm" href="/category/anime">Lihat Semua <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
       </SectionHead>
-
       <div class="anime-articles">
         {#each data.animeArticles as article (article.id)}
           <ArticleCard
@@ -200,390 +207,144 @@
     </section>
   {/if}
 
-  <!-- Episode terbaru berskor tinggi -->
-  <section class="mb-5">
-    <SectionHead
-      title="Episode Terbaru Berskor Tinggi"
-      sub="Episode yang baru tayang dari anime dengan skor MAL tertinggi."
-    >
-      <span slot="action">
-        {#if data.latestEpisodes.length}
-          <AnimeShare list="episodes" url={absoluteUrl('/anime')} title={`Episode terbaru berskor tinggi — ${siteName}`} />
-        {/if}
-      </span>
-    </SectionHead>
-
-    {#if data.latestEpisodes.length}
-      <div class="anime-grid">
-        {#each data.latestEpisodes as item, i (item.malId)}
-          <AnimeCard
-            anime={item}
-            rank={i + 1}
-            meta={`Ep ${item.latestEpisode.number}${
-              formatAirDate(item.latestEpisode.airedAt) ? ` · ${formatAirDate(item.latestEpisode.airedAt)}` : ''
-            }`}
-          />
-        {/each}
-      </div>
-    {:else}
-      <p class="text-muted small mb-0">Belum ada episode terbaru yang tercatat.</p>
-    {/if}
-  </section>
-
-  <!-- Penelusuran -->
-  <section class="mb-4">
-    <SectionHead
-      title="Telusuri Top 5"
-      sub="Pilih tahun lalu saring per genre atau per season. Hasilnya bisa langsung dibagikan lewat URL."
-    />
-
-    <div class="finder">
-      <div class="finder__tabs" role="tablist" aria-label="Mode penelusuran">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'genre'}
-          class="finder__tab"
-          class:finder__tab--active={mode === 'genre'}
-          on:click={() => (mode = 'genre')}
-        >Tahun &amp; Genre</button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'season'}
-          class="finder__tab"
-          class:finder__tab--active={mode === 'season'}
-          on:click={() => (mode = 'season')}
-        >Tahun &amp; Season</button>
-      </div>
-
-      {#if mode === 'genre'}
-        <form class="finder__form" on:submit|preventDefault={submitGenre}>
-          <div class="finder__field">
-            <label class="finder__label" for="genreYear">Tahun</label>
-            <select class="form-select" id="genreYear" bind:value={genreYear} required>
-              <option value="">Pilih tahun</option>
-              {#each data.years as year (year)}
-                <option value={year}>{year}</option>
-              {/each}
-            </select>
-          </div>
-
-          <div class="finder__field">
-            <label class="finder__label" for="genre">Genre</label>
-            <select class="form-select" id="genre" bind:value={genreSlug} required>
-              <option value="">Pilih genre</option>
-              {#each data.genres as g (g.slug)}
-                <option value={g.slug}>{g.name}</option>
-              {/each}
-            </select>
-          </div>
-
-          <button type="submit" class="btn btn-anime" disabled={loading === 'genre'}>
-            {loading === 'genre' ? 'Memuat…' : 'Tampilkan'}
-          </button>
-        </form>
+  {#if data.latestEpisodes}
+    <section class="anime-block" aria-labelledby="anime-episodes">
+      <SectionHead title="Episode Terbaru Berskor Tinggi" sub="Episode yang baru tayang dari anime dengan skor MyAnimeList tertinggi." headingId="anime-episodes" mark="Berskor Tinggi">
+        <svelte:fragment slot="action">
+          {#if data.latestEpisodes.length}
+            <AnimeShare list="episodes" url={absoluteUrl('/anime')} title={`Episode terbaru berskor tinggi di ${siteName}`} />
+          {/if}
+        </svelte:fragment>
+      </SectionHead>
+      {#if data.latestEpisodes.length}
+        <div class="anime-grid">
+          {#each data.latestEpisodes as item, i (i)}
+            <AnimeCard anime={item} rank={i + 1} meta={episodeMeta(item)} />
+          {/each}
+        </div>
       {:else}
-        <form class="finder__form" on:submit|preventDefault={submitSeason}>
+        <div class="empty-state"><p>Belum ada episode terbaru yang tercatat.</p></div>
+      {/if}
+    </section>
+  {/if}
+
+  {#if data.years.length && data.genres.length}
+    <section id="telusuri" class="anime-block anime-finder" aria-labelledby="anime-finder">
+      <SectionHead
+        title="Telusuri Top {TOP_LIMIT}"
+        mark="Top {TOP_LIMIT}"
+        sub="Pilih tahun, lalu saring per genre atau per musim. Hasilnya bisa langsung dibagikan lewat tautan."
+        headingId="anime-finder"
+      />
+      <div class="finder">
+        <ul class="chip-row" aria-label="Cara menyaring">
+          <li><button type="button" class:is-active={mode === 'genre'} aria-pressed={mode === 'genre'} on:click={() => (mode = 'genre')}>Tahun &amp; genre</button></li>
+          <li><button type="button" class:is-active={mode === 'season'} aria-pressed={mode === 'season'} on:click={() => (mode = 'season')}>Tahun &amp; musim</button></li>
+        </ul>
+
+        <form class="finder__form" action="/anime" method="GET" on:submit|preventDefault={submit}>
           <div class="finder__field">
-            <label class="finder__label" for="seasonYear">Tahun</label>
-            <select class="form-select" id="seasonYear" bind:value={seasonYear} required>
+            <label for="finder-year">Tahun</label>
+            <select class="form-select" id="finder-year" name="{mode}Year" bind:value={year} required>
               <option value="">Pilih tahun</option>
-              {#each data.years as year (year)}
-                <option value={year}>{year}</option>
-              {/each}
+              {#each data.years as option (option)}<option value={option}>{option}</option>{/each}
             </select>
           </div>
-
-          <div class="finder__field">
-            <label class="finder__label" for="season">Season</label>
-            <select class="form-select" id="season" bind:value={seasonValue} required>
-              <option value="">Pilih season</option>
-              {#each ANIME_SEASONS as sn (sn.value)}
-                <option value={sn.value}>{sn.label}</option>
-              {/each}
-            </select>
-          </div>
-
-          <button type="submit" class="btn btn-anime" disabled={loading === 'season'}>
-            {loading === 'season' ? 'Memuat…' : 'Tampilkan'}
-          </button>
+          {#if mode === 'genre'}
+            <div class="finder__field">
+              <label for="finder-genre">Genre</label>
+              <select class="form-select" id="finder-genre" name="genre" bind:value={genre} required>
+                <option value="">Pilih genre</option>
+                {#each data.genres as option (option.slug)}<option value={option.slug}>{option.name}</option>{/each}
+              </select>
+            </div>
+          {:else}
+            <div class="finder__field">
+              <label for="finder-season">Musim</label>
+              <select class="form-select" id="finder-season" name="season" bind:value={season} required>
+                <option value="">Pilih musim</option>
+                {#each ANIME_SEASONS as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
+              </select>
+            </div>
+          {/if}
+          <!-- Not `disabled`: that would drop the keyboard focus while the list loads. -->
+          <button type="submit" class="theme-btn theme-btn--primary" class:is-loading={loading} aria-disabled={loading}>{loading ? 'Memuat…' : 'Tampilkan'}</button>
         </form>
-      {/if}
 
-      {#if error}
-        <p class="finder__error">{error}</p>
-      {/if}
-    </div>
+        {#if error}<p class="finder__error" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i> {error}</p>{/if}
+      </div>
 
-    {#if genreResults}
-      <div class="results">
-        <div class="results__head">
-          <h3 class="results__title">Top 5 {genreResults.label}</h3>
-          {#if genreResults.items.length}
-            <AnimeShare
-              list="genre"
-              year={Number(genreYear)}
-              genre={genreSlug}
-              url={shareUrl}
-              title={`Top 5 anime ${genreResults.label} — ${siteName}`}
-            />
+      <p class="visually-hidden" role="status">{announcement}</p>
+
+      {#each blocks as block (block.kind)}
+        <div class="results">
+          <div class="results__head">
+            <h3>Top {TOP_LIMIT} {block.label}</h3>
+            {#if block.items.length}
+              <AnimeShare
+                list={block.kind === 'genre' ? 'genre' : 'season-year'}
+                year={block.year}
+                genre={block.kind === 'genre' ? block.value : null}
+                season={block.kind === 'season' ? block.value : null}
+                url={absoluteUrl(`/anime?${filterQuery(block.kind, block)}#telusuri`)}
+                title={`Top ${TOP_LIMIT} anime ${block.label} di ${siteName}`}
+              />
+            {/if}
+          </div>
+          {#if block.items.length}
+            <div class="anime-grid">
+              {#each block.items as item, i (item.malId)}<AnimeCard anime={item} rank={i + 1} />{/each}
+            </div>
+          {:else if block.syncing}
+            <div class="empty-state"><p>Tahun ini belum pernah kami ambil dari MyAnimeList. Datanya sedang diambil, coba lagi sebentar lagi.</p></div>
+          {:else}
+            <div class="empty-state"><p>Belum ada data untuk kombinasi ini. Coba tahun atau {block.kind === 'genre' ? 'genre' : 'musim'} lain.</p></div>
           {/if}
         </div>
-
-        {#if genreResults.items.length}
-          <div class="anime-grid">
-            {#each genreResults.items as item, i (item.malId)}
-              <AnimeCard anime={item} rank={i + 1} />
-            {/each}
-          </div>
-        {:else if genreResults.syncing}
-          <p class="text-muted small mb-0">
-            Tahun ini belum pernah kami ambil dari MyAnimeList. Datanya sedang diambil — coba lagi sebentar lagi.
-          </p>
-        {:else}
-          <p class="text-muted small mb-0">Belum ada data untuk kombinasi ini.</p>
-        {/if}
-      </div>
-    {/if}
-
-    {#if seasonResults}
-      <div class="results">
-        <div class="results__head">
-          <h3 class="results__title">Top 5 {seasonResults.label}</h3>
-          {#if seasonResults.items.length}
-            <AnimeShare
-              list="season-year"
-              year={Number(seasonYear)}
-              season={seasonValue}
-              url={shareUrl}
-              title={`Top 5 anime ${seasonResults.label} — ${siteName}`}
-            />
-          {/if}
-        </div>
-
-        {#if seasonResults.items.length}
-          <div class="anime-grid">
-            {#each seasonResults.items as item, i (item.malId)}
-              <AnimeCard anime={item} rank={i + 1} />
-            {/each}
-          </div>
-        {:else if seasonResults.syncing}
-          <p class="text-muted small mb-0">
-            Tahun ini belum pernah kami ambil dari MyAnimeList. Datanya sedang diambil — coba lagi sebentar lagi.
-          </p>
-        {:else}
-          <p class="text-muted small mb-0">Belum ada data untuk kombinasi ini.</p>
-        {/if}
-      </div>
-    {/if}
-  </section>
+      {/each}
+    </section>
+  {/if}
 </div>
 
 <style>
-  .anime-articles {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1rem;
+  .anime-block { margin-bottom: 2.5rem; }
+  .anime-block:last-child { margin-bottom: 0; }
+
+  .anime-pair { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.5rem; }
+  .anime-articles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+  .anime-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.25rem; }
+
+  .finder { padding: 0.25rem 1.25rem 1.25rem; border: 1px solid var(--bs-border-color, #dee2e6); border-radius: 18px; background: var(--bs-tertiary-bg, #f8f9fa); }
+  .finder__form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-top: 0.9rem; }
+  .finder__field { flex: 1 1 180px; min-width: 0; }
+  .finder__field label { display: block; margin-bottom: 0.3rem; font-size: 0.8125rem; font-weight: 600; }
+  .finder__field select { min-height: 44px; border-radius: 12px; }
+  .finder__field select:focus-visible { outline: 3px solid var(--site-dark, #111111); outline-offset: 2px; box-shadow: none; }
+  .finder__form button { min-height: 44px; }
+  .finder__error { margin: 0.75rem 0 0; font-size: 0.875rem; font-weight: 600; }
+  .finder__error i { color: var(--bs-form-invalid-color, #b42318); }
+
+  .results { margin-top: 1.75rem; }
+  .results__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.9rem; }
+  .results__head h3 { margin: 0; font-size: 1rem; font-weight: 800; }
+
+  @media (min-width: 768px) {
+    .anime-pair { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 2rem; }
+    .anime-pair--solo { grid-template-columns: minmax(0, 1fr); }
   }
 
   @media (max-width: 991.98px) {
-    .anime-articles {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
+    .anime-articles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .anime-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 
   @media (max-width: 767.98px) {
-    .anime-articles {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.75rem;
-    }
-  }
-
-  .anime-season-card {
-    position: relative;
-  }
-
-  .anime-season-card__share {
-    position: absolute;
-    right: 1rem;
-    bottom: 1rem;
-    z-index: 3;
-  }
-
-  .anime-pair {
-    display: grid;
-    gap: 1.5rem;
-  }
-
-  @media (min-width: 768px) {
-    .anime-pair {
-      /* 60/40. minmax(0, …) so a long anime title cannot widen its own column
-         and break the split — same reasoning as the homepage row. */
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-      gap: 0 2rem;
-      /* start, not stretch: forced to the carousel's height the quiz card was
-         mostly empty bands above and below its own content. */
-      align-items: start;
-    }
-  }
-
-  .anime-taste-slot {
-    max-width: 46rem;
-  }
-
-  .anime-head__links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 1rem;
-  }
-
-  /* A filled dark pill, not primary-coloured text: the brand primary is a
-     bright yellow that all but disappears as small caps on a white page. */
-  .anime-head__eyebrow {
-    display: inline-block;
-    margin: 0 0 0.5rem;
-    padding: 0.25rem 0.6rem;
-    border-radius: 999px;
-    font-size: 0.68rem;
-    font-weight: 800;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    background: var(--site-dark, #0d0d0d);
-    color: var(--site-primary, #f1ff32);
-  }
-
-  .anime-head__title {
-    margin: 0;
-    font-size: clamp(1.6rem, 4vw, 2.4rem);
-    font-weight: 900;
-    letter-spacing: -0.04em;
-  }
-
-  .anime-head__desc {
-    margin: 0.35rem 0 0;
-    max-width: 60ch;
-    color: var(--bs-secondary-color, #6c757d);
-  }
-
-  /* Fixed column count, not auto-fill: every section returns exactly 5 items,
-     and auto-fill sized them at ~150px and left the rest of the row empty.
-     minmax(0, 1fr) stops long titles from forcing columns wider than their
-     share and blowing the grid past the container. */
-  .anime-grid {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 1.25rem;
-  }
-
-  @media (max-width: 991.98px) {
-    .anime-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
-  .finder {
-    padding: 1rem;
-    border: 1px solid var(--bs-border-color, #dee2e6);
-    border-radius: 0.75rem;
-    background: var(--bs-tertiary-bg, #f8f9fa);
-  }
-
-  .finder__tabs {
-    display: inline-flex;
-    gap: 0.25rem;
-    padding: 0.25rem;
-    margin-bottom: 0.9rem;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.06);
-  }
-
-  .finder__tab {
-    padding: 0.3rem 0.9rem;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: inherit;
-  }
-
-  .finder__tab--active {
-    background: var(--site-primary, #55ad9b);
-    color: var(--site-primary-contrast, #fff);
-  }
-
-  .finder__form {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.75rem;
-  }
-
-  .finder__field {
-    flex: 1 1 180px;
-    min-width: 0;
-  }
-
-  .finder__label {
-    display: block;
-    margin-bottom: 0.2rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--bs-secondary-color, #6c757d);
-  }
-
-  .btn-anime {
-    background: var(--site-primary, #55ad9b);
-    border-color: var(--site-primary, #55ad9b);
-    color: var(--site-primary-contrast, #fff);
-    font-weight: 600;
-  }
-
-  .btn-anime:hover {
-    filter: brightness(0.93);
-    color: var(--site-primary-contrast, #fff);
-  }
-
-  .finder__error {
-    margin: 0.75rem 0 0;
-    font-size: 0.85rem;
-    color: #dc3545;
-  }
-
-  .results {
-    margin-top: 1.75rem;
-  }
-
-  .results__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 0.9rem;
-  }
-
-  .results__title {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 800;
-    text-transform: capitalize;
+    .anime-articles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
   }
 
   @media (max-width: 575.98px) {
-    .anime-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.9rem;
-    }
-
-    .finder__form {
-      gap: 0.6rem;
-    }
-
-    .finder__field {
-      flex: 1 1 100%;
-    }
+    .anime-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; }
+    .finder__field { flex-basis: 100%; }
+    .finder__form button { width: 100%; }
   }
 </style>

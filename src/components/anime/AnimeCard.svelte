@@ -22,9 +22,9 @@
   <a class="anime-card__link" href={anime.malUrl} target="_blank" rel="noopener">
     <div class="anime-card__thumb">
       {#if anime.image}
-        <img src={imgUrl(anime.image, 320)} srcset={imgSrcset(anime.image, 200)} sizes="(max-width: 767px) 45vw, 200px" alt={anime.title} loading="lazy" decoding="async" />
+        <img src={imgUrl(anime.image, 320)} srcset={imgSrcset(anime.image, 200)} sizes="(max-width: 767px) 45vw, 200px" alt="" loading="lazy" decoding="async" />
       {:else}
-        <div class="anime-card__placeholder"><i class="bi bi-image"></i></div>
+        <div class="anime-card__placeholder"><i class="bi bi-image" aria-hidden="true"></i></div>
       {/if}
 
       {#if rank !== null}
@@ -56,7 +56,7 @@
        cramped block rather than separate items. */
     padding: 0.6rem;
     border: 1px solid var(--bs-border-color, #dee2e6);
-    border-radius: 0.85rem;
+    border-radius: 12px;
     background: var(--bs-body-bg, #fff);
     transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
   }
@@ -77,7 +77,7 @@
   }
 
   .anime-card:hover :global(.chip) {
-    background: rgba(241, 255, 50, 0.14);
+    background: color-mix(in srgb, var(--site-primary, #f1ff32) 14%, transparent);
     color: var(--site-primary, #f1ff32);
   }
 
@@ -87,12 +87,21 @@
     color: inherit;
   }
 
+  .anime-card__link:focus-visible {
+    outline: 3px solid var(--site-dark, #111111);
+    outline-offset: 2px;
+  }
+
+  .anime-card:hover .anime-card__link:focus-visible {
+    outline-color: #fff;
+  }
+
   .anime-card__thumb {
     position: relative;
     aspect-ratio: 2 / 3;
-    border-radius: 0.55rem;
+    border-radius: 8px;
     overflow: hidden;
-    background: #e9ecef;
+    background: var(--bs-secondary-bg, #e9ecef);
   }
 
   .anime-card__thumb img {
@@ -111,7 +120,7 @@
     align-items: center;
     justify-content: center;
     height: 100%;
-    color: #adb5bd;
+    color: var(--bs-secondary-color, #6c757d);
     font-size: 1.5rem;
   }
 
@@ -119,11 +128,11 @@
     position: absolute;
     top: 0.5rem;
     left: 0.5rem;
-    padding: 0.15rem 0.45rem;
-    border-radius: 0.35rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
     background: var(--site-dark, #14181d);
     color: #fff;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 800;
   }
 

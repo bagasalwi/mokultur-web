@@ -14,14 +14,17 @@
   import type { LayoutData } from './$types';
   import { isAnimePath } from '$lib/route-policy';
   import { markHydrated } from '$lib/hydration';
+  import { hasWebFeature } from '$lib/features';
+  import { jsonLdScript } from '$lib/seo';
 
   export let data: LayoutData;
 
   // Bootstrap's JS (≈80 KB) is only needed by markup that uses its data API;
   // no page does today, so it loads on demand instead of on every visit.
+  // Not `.carousel` alone: our own Carousel has that class and needs no Bootstrap.
   let bootstrapRequested = false;
   function loadBootstrapIfNeeded() {
-    if (bootstrapRequested || !document.querySelector('[data-bs-toggle], [data-bs-ride], .carousel')) return;
+    if (bootstrapRequested || !document.querySelector('[data-bs-toggle], [data-bs-ride], .carousel.slide')) return;
     bootstrapRequested = true;
     void import('bootstrap/dist/js/bootstrap.bundle.min.js');
   }
@@ -89,12 +92,12 @@
     mounted = true;
     markHydrated();
     loadBootstrapIfNeeded();
-    if (data.settings?.ai_chat_enabled) {
+    if (chatAvailable) {
       onFirstInteraction(() => void import('$components/chat/ChatWidget.svelte').then((m) => (ChatWidget = m.default)), 8_000);
     }
   });
 
-  $: if (mounted && !isPrivateRoute) loadSwg();
+  $: if (mounted && !isPrivateRoute && swgOn) loadSwg();
 
   $: if (typeof document !== 'undefined') {
     const r = document.documentElement.style;
@@ -113,7 +116,7 @@
   $: primaryColor = s?.primary_color ?? '#f1ff32';
   $: darkColor = s?.dark_color ?? '#0a0a0a';
   $: accentGlow = s?.accent_glow ?? primaryColor;
-  $: badgeTextColor = s?.badge_text_color ?? '#ffffff';
+  $: badgeTextColor = s?.badge_text_color ?? '#111111';
   $: navbarBg = s?.navbar_bg ?? '#ffffff';
   $: navbarText = s?.navbar_text ?? '#1a1a1a';
   $: primaryContrast = s?.primary_contrast ?? '#000000';
@@ -121,42 +124,56 @@
   // The assistant answers questions about the public site; it has no business
   // on the dashboard or the auth screens.
   $: isPrivateRoute = $page.url.pathname.startsWith('/dashboard') || $page.url.pathname.startsWith('/auth');
-  // Tool pages whose own bottom bar the floating chat button would sit on.
   // /moku is the chat itself, full page.
-  $: hideChat = $page.url.pathname === '/comifuro23' || $page.url.pathname === '/moku';
+  $: hideChat = $page.url.pathname === '/moku';
 
   $: origin = $page.url.origin;
   $: siteName = data.settings?.site_name ?? 'Mokultur';
+  $: noindex = data.site.noindex;
+  $: brand = data.site.brand;
+  // Subscribe with Google is tied to Mokultur's publication; a site kept out of search loads no Google tags at all.
+  $: swgOn = hasWebFeature(data.site.features, 'swg') && !noindex;
+  $: chatAvailable = Boolean(data.settings?.ai_chat_enabled) && hasWebFeature(data.site.features, 'moku');
+  $: orgLogo = brand.orgLogo ? (brand.orgLogo.startsWith('http') ? brand.orgLogo : `${origin}${brand.orgLogo}`) : data.settings?.site_logo ?? null;
 
-  $: orgSchema = JSON.stringify({
+  $: orgSchema = {
     '@context': 'https://schema.org',
     '@type': 'NewsMediaOrganization',
     name: siteName,
     url: origin,
     // The same logo file the article publisher markup uses (API schema builder).
-    logo: { '@type': 'ImageObject', url: `${origin}/assets/mokultur/MOKULTUR-LOGO.png` },
+    ...(orgLogo ? { logo: { '@type': 'ImageObject', url: orgLogo } } : {}),
     sameAs: (data.socials ?? []).map((s) => s.url),
-  });
+  };
 
-  $: websiteSchema = JSON.stringify({
+  $: websiteSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: siteName,
     // Helps Google settle on a single site name in search results.
-    alternateName: 'Mokultur ID',
+    ...(brand.alternateName ? { alternateName: brand.alternateName } : {}),
     url: origin,
     // No SearchAction: Google retired the sitelinks search box in 2024, and the
     // old index-article?search= target was the last thing still feeding it.
-  });
+  };
 </script>
 
 <svelte:head>
   <link rel="preload" href={ICON_FONT_URL} as="font" type="font/woff2" crossorigin="anonymous" />
-  {#if isAnimePath($page.url.pathname)}
+  {#if data.site.theme === 'seputarotaku'}
+    <!-- The theme's one typeface; declared in styles/_fonts.scss, used only under data-theme. -->
+    <link rel="preload" href="/themes/seputarotaku/Figtree.woff2?v=1" as="font" type="font/woff2" crossorigin="anonymous" />
+    <!-- No so_mode cookie yet: the stylesheet follows prefers-color-scheme on its
+         own; this only hands Bootstrap's controls the same answer before first paint. -->
+    {@html `<script>(function(d){if(!d.dataset.mode&&matchMedia('(prefers-color-scheme: dark)').matches)d.setAttribute('data-bs-theme','dark')})(document.documentElement)<\/script>`}
+  {/if}
+  {#if noindex}
+    <meta name="robots" content="noindex, nofollow" />
+  {:else if isAnimePath($page.url.pathname)}
     <meta name="robots" content="noindex, follow" />
   {/if}
   <!-- Google Reader Revenue Manager (Subscribe with Google, open access). Public pages only. -->
-  {#if !isPrivateRoute}
+  {#if !isPrivateRoute && swgOn}
     {@html `<script>
   (self.SWG_BASIC = self.SWG_BASIC || []).push( basicSubscriptions => {
     basicSubscriptions.init({
@@ -175,11 +192,15 @@
   {/if}
   <meta property="og:locale" content="id_ID" />
   <meta property="og:site_name" content={siteName} />
-  <meta name="twitter:site" content="@mokultur" />
-  <link rel="alternate" type="application/rss+xml" title="Mokultur" href="/rss.xml" />
-  <meta name="twitter:creator" content="@mokultur" />
-  {@html `<script type="application/ld+json">${orgSchema}<\/script>`}
-  {@html `<script type="application/ld+json">${websiteSchema}<\/script>`}
+  <meta name="apple-mobile-web-app-title" content={siteName} />
+  <!-- Colours the browser/status bar. Matches the navbar, which is what sits directly beneath it once installed.
+       A page with its own look returns `themeColor` from its load: browsers take the first tag, so a second one is ignored. -->
+  <meta name="theme-color" content={$page.data.themeColor ?? navbarBg} />
+  {#if brand.twitter}<meta name="twitter:site" content={brand.twitter} />{/if}
+  {#if !noindex}<link rel="alternate" type="application/rss+xml" title={siteName} href="/rss.xml" />{/if}
+  {#if brand.twitter}<meta name="twitter:creator" content={brand.twitter} />{/if}
+  {@html jsonLdScript(orgSchema)}
+  {@html jsonLdScript(websiteSchema)}
   {@html `<style>
     :root {
       --site-primary: ${primaryColor};
@@ -195,7 +216,7 @@
   </style>`}
 </svelte:head>
 
-<a href="#main-content" class="visually-hidden-focusable">Skip to content</a>
+<a href="#main-content" class="visually-hidden-focusable">Langsung ke konten</a>
 <NavProgress />
 <Navbar settings={data.settings} navItems={data.navHeader} socials={data.socials} categories={data.categories} user={data.user ?? null} />
 
@@ -207,7 +228,7 @@
 
 <svelte:window on:keydown={searchShortcut} />
 
-{#if ChatWidget && data.settings?.ai_chat_enabled && !isPrivateRoute && !hideChat}
+{#if ChatWidget && chatAvailable && data.settings && !isPrivateRoute && !hideChat}
   <svelte:component
     this={ChatWidget}
     title={data.settings.ai_chat_title}
@@ -224,8 +245,9 @@
   <!-- Logging in and signing up happen here, over whatever page the reader is on. -->
   <AuthModal siteName={data.settings?.site_name ?? 'Mokultur'} logo={data.settings?.site_logo ?? null} />
 {/if}
+<!-- Nothing reports to Google from a site kept out of search: the preview would land in the live site's numbers. -->
 <Analytics
-  measurementId={data.settings?.google_analytics ?? null}
-  adsenseEnabled={data.settings?.adsense_enabled ?? false}
-  adsensePublisherId={data.settings?.adsense_publisher_id ?? null}
+  measurementId={noindex ? null : data.settings?.google_analytics ?? null}
+  adsenseEnabled={noindex ? false : data.settings?.adsense_enabled ?? false}
+  adsensePublisherId={noindex ? null : data.settings?.adsense_publisher_id ?? null}
 />

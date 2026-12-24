@@ -1,14 +1,17 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import { browser } from '$app/environment';
-  import { goto } from '$app/navigation';
+  import { afterNavigate, goto, invalidateAll } from '$app/navigation';
   import { navigating, page as pageStore } from '$app/stores';
-  import { absoluteUrl, buildPageTitle } from '$lib/seo';
-  import { animeSlug } from '$lib/anime';
-  import { imgSrcset, imgUrl } from '$lib/img';
+  import Seo from '$components/common/Seo.svelte';
   import ShareSheet from '$components/common/ShareSheet.svelte';
-  import { imgFallback } from '$lib/format';
+  import Breadcrumbs from '$components/ui/Breadcrumbs.svelte';
+  import PageHeader from '$components/ui/PageHeader.svelte';
+  import SectionHead from '$components/ui/SectionHead.svelte';
+  import { animeSlug } from '$lib/anime';
+  import { clip, imgFallback } from '$lib/format';
+  import { imgSrcset, imgUrl } from '$lib/img';
 
   export let data: PageData;
 
@@ -74,6 +77,7 @@
   ];
 
   const QUESTION_COUNT = 4;
+  const BASE = '/anime/selera';
 
   function pickQuestions(): Question[] {
     const byAxis = new Map<Axis, Question[]>();
@@ -98,6 +102,7 @@
 
   let answers: Record<Axis, number> = { ...BLANK };
   let step = 0;
+  let questionEl: HTMLHeadingElement | undefined;
 
   /**
    * Navigating to the result is one wait, the AI copy is the next. Both are
@@ -105,20 +110,38 @@
    * — a manual flag set before goto() stayed true forever, because SvelteKit
    * reuses this component when only the query string changes.
    */
-  $: submitting = Boolean($navigating);
+  $: target = $navigating?.to?.url;
+  $: submitting = target?.pathname === BASE && target.search !== '';
 
-  $: siteName = data.settings?.site_name ?? 'Mokultur';
-  $: canonical = absoluteUrl('/anime/selera');
-  $: pageTitle = buildPageTitle('Know Your Taste of Anime', siteName);
-  $: description =
-    'Jawab beberapa pertanyaan singkat buat tahu selera anime kamu, lengkap dengan rekomendasi yang cocok.';
+  $: profile = data.result?.profile;
+  // A result keeps its own address in the share tags, so a shared link previews that result.
+  $: path = data.result ? resultPath(data.result.answers) : BASE;
+  $: trail = [
+    { name: 'Anime', path: '/anime' },
+    { name: 'Kuis Selera', path: BASE },
+    ...(data.result ? [{ name: 'Hasil', path }] : []),
+  ];
+  $: title = profile ? `Selera Anime: ${profile.label}` : 'Kuis Selera Anime: Cari Tontonan yang Cocok';
+  $: description = profile
+    ? clip(`${profile.blurb} Jawab kuisnya buat tahu selera anime kamu sendiri.`, 158)
+    : `Jawab ${QUESTION_COUNT} pertanyaan singkat buat tahu selera anime kamu, lengkap dengan rekomendasi judul yang cocok dan kartu hasil untuk Instagram Story.`;
+  // Taken from the account's address: the username field may hold a display name.
+  $: handle = data.socials?.map((s) => s.url?.match(/instagram\.com\/([\w.]+)/i)?.[1]).find(Boolean);
   $: resultUrl = $pageStore.url.href;
 
-  function choose(axis: Axis, value: number) {
+  /** Answers live in the URL so a result can be shared, bookmarked and re-opened without any of it being stored server-side. */
+  function resultPath(given: Record<string, number>): string {
+    return `${BASE}?${new URLSearchParams(Object.entries(given).map(([k, v]) => [k, String(v)]))}`;
+  }
+
+  async function choose(axis: Axis, value: number) {
     answers = { ...answers, [axis]: value };
 
     if (step < QUESTIONS.length - 1) {
       step += 1;
+      // The pressed button went with its question, so focus follows to the next one.
+      await tick();
+      questionEl?.focus();
       return;
     }
 
@@ -126,22 +149,36 @@
   }
 
   function submit() {
-    const q = new URLSearchParams(
-      Object.entries(answers).map(([k, v]) => [k, String(v)])
-    );
-    // Answers live in the URL so a result can be shared, bookmarked and
-    // re-opened without any of it being stored server-side.
-    goto(`/anime/selera?${q}`, { noScroll: false });
+    goto(resultPath(answers), { noScroll: false });
   }
 
-  function restart() {
+  function reset() {
     answers = { ...BLANK };
     QUESTIONS = pickQuestions();
     step = 0;
     stopCooking();
-    goto('/anime/selera');
   }
 
+  function restart() {
+    reset();
+    goto(BASE);
+  }
+
+  // The trail links from a result back to the quiz, and this page keeps its state between the two.
+  afterNavigate(({ type, from }) => {
+    if (type === 'link' && from?.url.pathname === BASE && !data.answered) reset();
+  });
+
+  let retrying = false;
+
+  async function retry() {
+    retrying = true;
+    try {
+      await invalidateAll();
+    } finally {
+      retrying = false;
+    }
+  }
 
   /**
    * The AI copy is layered on top of a result that already works.
@@ -263,18 +300,7 @@
   })();
 </script>
 
-<svelte:head>
-  <title>{pageTitle}</title>
-  <meta name="description" content={description} />
-  <link rel="canonical" href={canonical} />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content={pageTitle} />
-  <meta property="og:description" content={description} />
-  <meta property="og:url" content={canonical} />
-  <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content={pageTitle} />
-  <meta name="twitter:description" content={description} />
-</svelte:head>
+<Seo {title} {description} {path} {trail} />
 
 {#if cooking || submitting}
   <!-- Covers both waits with one screen: the navigation to the result and the
@@ -288,93 +314,101 @@
         <span class="cooking__steam"></span>
         <span class="cooking__bowl">🍜</span>
       </div>
-      <p class="cooking__line">{cookingLine}</p>
+      {#key cookingLine}
+        <p class="cooking__line" aria-hidden="true">{cookingLine}</p>
+      {/key}
       <p class="cooking__sub">Sebentar ya, lagi dicocokin sama selera kamu.</p>
     </div>
   </div>
 {/if}
 
-<section class="section-md container-xl taste">
+<div class="page-shell container-xl">
   {#if !data.answered}
-    <header class="taste__hero">
-      <span class="badge badge-main mb-3">Kuis</span>
-      <h1 class="taste__title">Know Your Taste of Anime</h1>
-      <p class="taste__desc">
-        Beberapa pertanyaan singkat buat tahu selera anime kamu — plus rekomendasi yang cocok sama seleranya.
-      </p>
-    </header>
+    <PageHeader
+      title="Know Your Taste of Anime"
+      mark="Taste of Anime"
+      description="Beberapa pertanyaan singkat buat tahu selera anime kamu, plus rekomendasi yang cocok sama seleranya."
+      {trail}
+    />
 
     <div class="taste__card">
       {#if !QUESTIONS.length}
         <p class="taste__step">Menyiapkan pertanyaan…</p>
       {:else}
-      <div class="taste__progress" aria-hidden="true">
-        {#each QUESTIONS as _, i}
-          <span class="taste__dot" class:is-done={i <= step}></span>
-        {/each}
-      </div>
+        <div class="taste__progress" aria-hidden="true">
+          {#each QUESTIONS as _, i (i)}
+            <span class="taste__dot" class:is-done={i <= step}></span>
+          {/each}
+        </div>
 
-      <p class="taste__step">Pertanyaan {step + 1} dari {QUESTIONS.length}</p>
+        <p class="taste__step" id="taste-step">Pertanyaan {step + 1} dari {QUESTIONS.length}</p>
 
-      {#key step}
-        <div class="taste__slide">
-          <h2 class="taste__question">{QUESTIONS[step].question}</h2>
+        {#key step}
+          <div class="taste__slide">
+            <h2 class="taste__question" bind:this={questionEl} tabindex="-1" aria-describedby="taste-step">{QUESTIONS[step].question}</h2>
 
-          <div class="taste__options">
-            <button type="button" class="taste__option" on:click={() => choose(QUESTIONS[step].axis, -1)}>
-              {QUESTIONS[step].negative}
-            </button>
-            <button type="button" class="taste__option" on:click={() => choose(QUESTIONS[step].axis, 1)}>
-              {QUESTIONS[step].positive}
+            <div class="taste__options">
+              <button type="button" class="taste__option" on:click={() => choose(QUESTIONS[step].axis, -1)}>
+                {QUESTIONS[step].negative}
+              </button>
+              <button type="button" class="taste__option" on:click={() => choose(QUESTIONS[step].axis, 1)}>
+                {QUESTIONS[step].positive}
+              </button>
+            </div>
+
+            <button type="button" class="taste__skip" on:click={() => choose(QUESTIONS[step].axis, 0)}>
+              Dua-duanya oke
             </button>
           </div>
-
-          <button type="button" class="taste__skip" on:click={() => choose(QUESTIONS[step].axis, 0)}>
-            Dua-duanya oke
-          </button>
-        </div>
-      {/key}
+        {/key}
       {/if}
     </div>
   {:else if data.result}
-    <header class="taste__hero taste__hero--result">
-      <span class="badge badge-main mb-3">Selera kamu</span>
+    <Breadcrumbs {trail} />
+
+    <header class="taste__hero">
+      <p class="taste__lead">Selera anime kamu</p>
       <h1 class="taste__title">{shownLabel}</h1>
       <p class="taste__desc">{shownBlurb}</p>
 
       <p class="taste__share-hint">
-        <i class="bi bi-instagram"></i>
-        Bagikan ke Instagram Story dan tag <strong>@mokultur</strong> ya!
+        <i class="bi bi-instagram" aria-hidden="true"></i>
+        {#if handle}
+          <span>Bagikan ke Instagram Story dan tag <strong>@{handle}</strong> ya!</span>
+        {:else}
+          <span>Bagikan ke Instagram Story ya!</span>
+        {/if}
       </p>
 
-      <div class="d-flex flex-wrap gap-2 mt-3">
-        <ShareSheet url={resultUrl} title={`Selera anime gue: ${shownLabel}`}>
-          <a slot="extra" class="sheet__download" href={storyUrl}>
-            <i class="bi bi-instagram"></i>
+      <div class="taste__actions">
+        <ShareSheet url={resultUrl} title={`Selera anime gue: ${shownLabel}`} triggerClass="theme-btn theme-btn--primary">
+          <a slot="extra" class="share-dialog__download" href={storyUrl}>
+            <i class="bi bi-instagram" aria-hidden="true"></i>
             <span>Unduh buat IG Story <small>1080 × 1920</small></span>
           </a>
         </ShareSheet>
-        <button type="button" class="theme-btn theme-btn--surface" on:click={restart}>
-          <i class="bi bi-arrow-repeat me-2"></i>Ulangi kuis
+        <button type="button" class="theme-btn theme-btn--ghost" on:click={restart}>
+          <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Ulangi kuis
         </button>
       </div>
     </header>
 
-    <h2 class="taste__section-head">Yang cocok buat kamu</h2>
+    <SectionHead title="Yang cocok buat kamu" mark="buat kamu" />
     <div class="taste__grid">
       {#each data.result.anime as anime (anime.malId)}
         <a class="taste__anime" href="/anime/{anime.malId}/{animeSlug(anime.title)}">
           <div class="taste__poster">
             <img
-              src={imgUrl(anime.image, 320)}
+              src={imgUrl(anime.image, 320) ?? '/images/noimage.png'}
               srcset={imgSrcset(anime.image, 200)}
               sizes="(max-width: 767px) 45vw, 200px"
-              alt={anime.title}
+              alt=""
               loading="lazy"
+              decoding="async"
               on:error={imgFallback}
             />
             {#if anime.score}
-              <span class="taste__score"><i class="bi bi-star-fill"></i> {anime.score}</span>
+              <span class="taste__score"><i class="bi bi-star-fill" aria-hidden="true"></i> <span class="visually-hidden">Skor</span> {anime.score.toFixed(2)}</span>
             {/if}
           </div>
           <h3 class="taste__anime-title">{anime.title}</h3>
@@ -384,8 +418,15 @@
         </a>
       {/each}
     </div>
+  {:else}
+    <PageHeader title="Know Your Taste of Anime" mark="Taste of Anime" {trail} />
+    <div class="empty-state" role="alert">
+      <h2>Rekomendasi belum bisa dimuat</h2>
+      <p>Jawaban kamu masih ada di alamat halaman ini, jadi tidak perlu mengulang dari awal.</p>
+      <button type="button" class="theme-btn theme-btn--primary" aria-busy={retrying} on:click={retry}>{retrying ? 'Memuat…' : 'Coba lagi'}</button>
+    </div>
   {/if}
-</section>
+</div>
 
 <style>
   /* ---- overlay "sedang memasak" ---- */
@@ -443,14 +484,13 @@
     font-weight: 800;
     letter-spacing: -0.01em;
     margin: 0 0 0.35rem;
-    /* Keyed on text so each phrase fades in rather than snapping. */
     animation: cooking-in 0.4s ease-out;
   }
 
   .cooking__sub {
     margin: 0;
     font-size: 0.85rem;
-    color: rgb(255 255 255 / 62%);
+    color: rgb(255 255 255 / 75%);
   }
 
   @keyframes cooking-in {
@@ -475,27 +515,6 @@
 
   @keyframes taste-slide {
     from { opacity: 0; transform: translateX(18px); }
-  }
-
-  .sheet__download {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.7rem 0.9rem;
-    border-radius: 10px;
-    text-decoration: none;
-    color: inherit;
-    border: 1px solid var(--bs-border-color, #dee2e6);
-    margin-bottom: 0.5rem;
-  }
-
-  .sheet__download:hover {
-    background: var(--bs-tertiary-bg, #f8f9fa);
-  }
-
-  .sheet__download small {
-    display: block;
-    color: var(--bs-secondary-color, #6c757d);
   }
 
   .taste__reason {
@@ -532,8 +551,18 @@
     box-shadow: 0 24px 80px rgb(10 10 10 / 15%);
   }
 
+  .taste__lead {
+    margin: 0 0 0.35rem;
+    color: rgb(255 255 255 / 78%);
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
   .taste__title {
-    font-size: clamp(1.9rem, 3.5vw, 3rem);
+    font-size: clamp(2rem, 4vw, 3rem);
+    line-height: 1.1;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
     font-weight: 800;
     letter-spacing: -0.03em;
     color: #fff;
@@ -546,11 +575,13 @@
     margin: 0;
   }
 
+  /* The questions are picked in the browser; the height keeps the card from growing when they arrive. */
   .taste__card {
     max-width: 42rem;
+    min-height: 17.5rem;
     margin: 0 auto;
     padding: 2rem;
-    border-radius: 20px;
+    border-radius: 18px;
     border: 1px solid var(--bs-border-color, #dee2e6);
     background: var(--bs-body-bg, #fff);
     box-shadow: 0 10px 32px rgb(0 0 0 / 6%);
@@ -571,7 +602,7 @@
   }
 
   .taste__dot.is-done {
-    background: var(--site-primary, #f1ff32);
+    background: var(--bs-emphasis-color, #111111);
   }
 
   .taste__step {
@@ -590,6 +621,11 @@
     margin: 0 0 1.5rem;
   }
 
+  .taste__question:focus-visible {
+    outline: 3px solid var(--site-dark, #111111);
+    outline-offset: 4px;
+  }
+
   .taste__options {
     display: grid;
     gap: 0.75rem;
@@ -598,9 +634,10 @@
 
   .taste__option {
     padding: 1.1rem 1rem;
-    border-radius: 14px;
+    border-radius: 12px;
     border: 1px solid var(--bs-border-color, #dee2e6);
     background: var(--bs-body-bg, #fff);
+    color: var(--bs-body-color, #212529);
     font-weight: 700;
     font-size: 0.95rem;
     line-height: 1.35;
@@ -610,26 +647,22 @@
 
   .taste__option:hover {
     transform: translateY(-2px);
-    border-color: var(--site-primary, #f1ff32);
+    border-color: var(--site-dark, #111111);
     background: color-mix(in srgb, var(--site-primary, #f1ff32) 10%, transparent);
   }
 
   .taste__skip {
-    display: block;
-    margin: 1rem auto 0;
-    padding: 0.4rem 0.8rem;
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0.75rem auto 0;
+    padding: 0 0.8rem;
     border: 0;
     background: none;
-    font-size: 0.85rem;
-    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.875rem;
+    color: var(--bs-secondary-color, #4b5563);
     text-decoration: underline;
     cursor: pointer;
-  }
-
-  .taste__loading {
-    text-align: center;
-    margin: 1rem 0 0;
-    color: var(--bs-secondary-color, #6c757d);
   }
 
   .taste__share-hint {
@@ -642,20 +675,27 @@
   }
 
   .taste__share-hint strong {
-    color: var(--site-primary, #f1ff32);
+    color: #fff;
   }
 
   .taste__share-hint i {
     color: var(--site-primary, #f1ff32);
   }
 
-  .taste__section-head {
-    font-size: 1.1rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    padding-left: 0.75rem;
-    border-left: 4px solid var(--site-primary, #f1ff32);
-    margin: 0 0 1.25rem;
+  .taste__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 1.25rem;
+  }
+
+  .taste__actions > :global(.theme-btn) {
+    min-height: 44px;
+  }
+
+  /* Only the buttons themselves: the share dialog opens inside this row and is light. */
+  .taste__actions > :global(:is(a, button):focus-visible) {
+    outline-color: #fff;
   }
 
   .taste__grid {
@@ -672,7 +712,7 @@
   .taste__poster {
     position: relative;
     aspect-ratio: 2 / 3;
-    border-radius: 10px;
+    border-radius: 12px;
     overflow: hidden;
     background: #14171c;
   }
@@ -688,11 +728,15 @@
     position: absolute;
     left: 0.4rem;
     bottom: 0.4rem;
-    padding: 0.1rem 0.4rem;
-    border-radius: 6px;
-    font-size: 0.7rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
     font-weight: 800;
-    background: rgb(0 0 0 / 72%);
+    background: rgb(0 0 0 / 82%);
+    color: #fff;
+  }
+
+  .taste__score i {
     color: var(--site-primary, #f1ff32);
   }
 
@@ -703,6 +747,7 @@
     margin: 0.5rem 0 0;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
@@ -720,6 +765,7 @@
     }
 
     .taste__card {
+      min-height: 21rem;
       padding: 1.25rem;
     }
 

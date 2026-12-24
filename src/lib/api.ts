@@ -1,7 +1,10 @@
 import { browser } from '$app/environment';
 import { PUBLIC_API_URL } from '$env/static/public';
 
-const BASE = browser ? PUBLIC_API_URL : 'http://127.0.0.1:3001';
+// Server-side loads use the API over loopback; INTERNAL_API_URL points a second
+// site at its own instance. Read here, not from $lib/server, because this module
+// also runs in the browser.
+const BASE = browser ? PUBLIC_API_URL : (process.env.INTERNAL_API_URL || 'http://127.0.0.1:3001').replace(/\/$/, '');
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
@@ -479,28 +482,6 @@ export function listCurhatan(params?: {
 
 export function getCurhatan(id: number): Promise<{ data: CurhatanItem; related: CurhatanItem[] }> {
   return apiFetch<{ data: CurhatanItem; related: CurhatanItem[] }>(`/api/curhatan/${id}`);
-}
-
-export async function submitCurhatan(body: FormData): Promise<{ success: boolean; data?: CurhatanItem; error?: string }> {
-  const BASE = (typeof window !== 'undefined' ? '' : (process.env.PUBLIC_API_URL ?? ''));
-  const res = await fetch(`${BASE}/api/curhatan`, { method: 'POST', body });
-  return res.json();
-}
-
-export async function upvoteCurhatan(id: number): Promise<{ success: boolean; likes: number }> {
-  const BASE = (typeof window !== 'undefined' ? '' : (process.env.PUBLIC_API_URL ?? ''));
-  const res = await fetch(`${BASE}/api/curhatan/${id}/upvote`, { method: 'POST' });
-  return res.json();
-}
-
-export async function laporCurhatan(id: number, laporan: number): Promise<{ success: boolean; message?: string; error?: string }> {
-  const BASE = (typeof window !== 'undefined' ? '' : (process.env.PUBLIC_API_URL ?? ''));
-  const res = await fetch(`${BASE}/api/curhatan/${id}/lapor`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ laporan }),
-  });
-  return res.json();
 }
 
 // ── Static Pages ──────────────────────────────────────────────────────────────

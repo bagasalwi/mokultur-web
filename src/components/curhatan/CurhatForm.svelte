@@ -6,144 +6,189 @@
   export let siteName = 'Mokultur';
   export let user: AuthUser | null = null;
 
+  const MAX_TEXT = 250;
+  const MAX_NAME = 30;
+  /** The API sends these in English; every other message is ready for the reader. */
+  const RAW_ERRORS = ['Validation failed', 'Too many requests', 'Internal server error'];
+
   const dispatch = createEventDispatcher<{ submitted: CurhatanItem }>();
 
   let curhatan = '';
   let curhatanDari = '';
-  let postAsAccount = !!user;
+  let postAsAccount = true;
   let loading = false;
-  let error = '';
   let success = false;
+  let error = '';
+  let errorField: 'text' | 'name' | null = null;
+  let textField: HTMLTextAreaElement;
+  let nameField: HTMLInputElement | null = null;
 
+  $: asAccount = Boolean(user) && postAsAccount;
   $: charCount = curhatan.length;
-  $: overLimit = charCount > 250;
-  $: effectiveAuthor = postAsAccount && user ? user.name : curhatanDari;
+  $: overLimit = charCount > MAX_TEXT;
 
-  async function handleSubmit(e: Event) {
-    e.preventDefault();
+  function reject(message: string, field: 'text' | 'name' | null = null) {
+    error = message;
+    errorField = field;
+    if (field === 'text') textField.focus();
+    if (field === 'name') nameField?.focus();
+  }
+
+  function serverMessage(status: number, message: unknown): string {
+    if (status < 500 && typeof message === 'string' && message && !RAW_ERRORS.includes(message)) return message;
+    if (status === 429) return 'Terlalu sering mengirim. Tunggu sebentar, lalu coba lagi.';
+    if (status >= 400 && status < 500) return 'Curhatan ini belum bisa dikirim. Periksa lagi isinya, lalu coba lagi.';
+    return 'Curhatan belum terkirim karena server bermasalah. Coba lagi sebentar lagi.';
+  }
+
+  async function handleSubmit() {
+    if (loading) return;
     error = '';
+    errorField = null;
+    success = false;
 
-    if (!curhatan.trim()) { error = 'Ceritanya jangan kosong ya.'; return; }
-    if (overLimit) { error = 'Maksimal 250 karakter.'; return; }
-    if (!postAsAccount) {
-      if (!curhatanDari.trim()) { error = 'Nama / panggilan wajib diisi.'; return; }
-      if (curhatanDari.length > 30) { error = 'Nama maksimal 30 karakter.'; return; }
-    }
+    const text = curhatan.trim();
+    const name = curhatanDari.trim();
+    if (!text) return reject('Ceritanya jangan kosong ya.', 'text');
+    if (overLimit) return reject(`Maksimal ${MAX_TEXT} karakter.`, 'text');
+    if (!asAccount && !name) return reject('Nama atau panggilan wajib diisi.', 'name');
+    if (!asAccount && name.length > MAX_NAME) return reject(`Nama maksimal ${MAX_NAME} karakter.`, 'name');
+
+    const form = new FormData();
+    form.append('curhatan', text);
+    // Without a name the API signs the post with the account of the session cookie.
+    if (!asAccount) form.append('curhatan_dari', name);
 
     loading = true;
     try {
-      const form = new FormData();
-      form.append('curhatan', curhatan.trim());
-      // Kalau "Posting sebagai akun" aktif, tidak kirim curhatan_dari → Elysia auto pakai user.name dari cookie
-      if (!postAsAccount) {
-        form.append('curhatan_dari', curhatanDari.trim());
-      }
-
       const res = await fetch(`${PUBLIC_API_URL}/api/curhatan`, {
         method: 'POST',
         body: form,
-        credentials: 'include', // wajib agar cookie .mokultur.com terkirim ke api.mokultur.com
+        credentials: 'include',
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success || !json.data) return reject(serverMessage(res.status, json?.error));
 
-      if (json.success && json.data) {
-        success = true;
-        curhatan = '';
-        if (!postAsAccount) curhatanDari = '';
-        dispatch('submitted', json.data);
-      } else {
-        error = json.error ?? 'Terjadi kesalahan, coba lagi.';
-      }
+      success = true;
+      curhatan = '';
+      if (!asAccount) curhatanDari = '';
+      dispatch('submitted', json.data);
     } catch {
-      error = 'Gagal mengirim. Periksa koneksimu.';
+      reject('Curhatan belum terkirim. Periksa koneksi internetmu, lalu coba lagi.');
     } finally {
       loading = false;
     }
   }
 </script>
 
-<form on:submit={handleSubmit} novalidate>
-  <div class="row g-3">
-    <div class="col-12">
-      <div class="collab-field">
-        <div class="collab-field__label-wrap">
-          <label for="curhatan-text" class="collab-field__label">Ceritanya</label>
-          <span class="collab-field__hint" class:text-danger={overLimit}>{charCount}/250</span>
-        </div>
-        <textarea
-          id="curhatan-text"
-          rows="3"
-          class="collab-field__control collab-field__control--textarea"
-          class:is-invalid={overLimit}
-          placeholder="Lagi pengen cerita apa hari ini?"
-          bind:value={curhatan}
-        ></textarea>
-        <div class="collab-field__meta">
-          <span>Boleh anonim, boleh pakai namamu.</span>
-          <span>Plis jgn doxxing atau hate speech yaa.</span>
-        </div>
-      </div>
+<form on:submit|preventDefault={handleSubmit} novalidate>
+  <div class="collab-field">
+    <div class="collab-field__label-wrap">
+      <label for="curhatan-text" class="collab-field__label">Ceritanya</label>
+      <span id="curhatan-count" class="collab-field__hint" class:is-over={overLimit}>{charCount}/{MAX_TEXT}</span>
     </div>
+    <textarea
+      id="curhatan-text"
+      rows="3"
+      class="collab-field__control collab-field__control--textarea"
+      placeholder="Lagi pengen cerita apa hari ini?"
+      aria-invalid={overLimit || errorField === 'text'}
+      aria-describedby={errorField === 'text' ? 'curhatan-error curhatan-help curhatan-count' : 'curhatan-help curhatan-count'}
+      bind:value={curhatan}
+      bind:this={textField}
+      on:input={() => (success = false)}
+    ></textarea>
+    <div id="curhatan-help" class="collab-field__meta">
+      <span>Boleh anonim, boleh pakai namamu.</span>
+      <span>Jangan sebar data pribadi atau ujaran kebencian, ya.</span>
+    </div>
+  </div>
 
-    {#if user}
-      <div class="col-12">
-        <label class="curhat-account-toggle">
-          <input type="checkbox" bind:checked={postAsAccount} />
-          <span>Posting sebagai <strong>{user.name}</strong> <em>(akun saya)</em></span>
-        </label>
-      </div>
-    {/if}
+  {#if user}
+    <label class="curhat-account-toggle">
+      <input type="checkbox" bind:checked={postAsAccount} />
+      <span>Posting sebagai <strong>{user.name}</strong> <em>(akun saya)</em></span>
+    </label>
+  {/if}
 
-    {#if !postAsAccount}
-      <div class="col-12">
-        <div class="collab-field">
-          <div class="collab-field__label-wrap">
-            <label for="curhatan-dari" class="collab-field__label">Dari siapa?</label>
-            <span class="collab-field__hint">Nama samaran juga boleh.</span>
-          </div>
-          <input
-            id="curhatan-dari"
-            type="text"
-            class="collab-field__control"
-            placeholder="Misal: seorang wibu lelah"
-            maxlength="30"
-            bind:value={curhatanDari}
-          />
-        </div>
+  {#if !asAccount}
+    <div class="collab-field">
+      <div class="collab-field__label-wrap">
+        <label for="curhatan-dari" class="collab-field__label">Dari siapa?</label>
+        <span id="curhatan-dari-help" class="collab-field__hint">Nama samaran juga boleh.</span>
       </div>
+      <input
+        id="curhatan-dari"
+        type="text"
+        class="collab-field__control"
+        placeholder="Misal: seorang wibu lelah"
+        maxlength={MAX_NAME}
+        autocomplete="off"
+        aria-invalid={errorField === 'name'}
+        aria-describedby={errorField === 'name' ? 'curhatan-error curhatan-dari-help' : 'curhatan-dari-help'}
+        bind:value={curhatanDari}
+        bind:this={nameField}
+      />
+    </div>
+  {/if}
+
+  {#if error}<p id="curhatan-error" class="collab-field__error" role="alert">{error}</p>{/if}
+
+  <div role="status">
+    {#if success}
+      <p class="curhat-form__done"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Curhatan berhasil dikirim!</p>
     {/if}
   </div>
 
-  {#if error}
-    <p class="collab-field__error mt-2">{error}</p>
-  {/if}
+  <button type="submit" class="theme-btn theme-btn--primary curhat-form__submit" class:is-loading={loading} aria-busy={loading}>
+    <i class="bi {loading ? 'bi-hourglass-split' : 'bi-send-fill'}" aria-hidden="true"></i>
+    {loading ? 'Mengirim...' : 'Kirim Curhatan'}
+  </button>
 
-  {#if success}
-    <p class="text-success mt-2 fw-semibold"><i class="bi bi-check-circle-fill"></i> Curhatan berhasil dikirim!</p>
-  {/if}
-
-  <div class="curhat-form-actions mt-3">
-    <button type="submit" class="theme-btn theme-btn--primary" disabled={loading || overLimit}>
-      {#if loading}
-        <i class="bi bi-hourglass-split"></i> Mengirim...
-      {:else}
-        <i class="bi bi-send-fill"></i> Kirim Curhatan
-      {/if}
-    </button>
-  </div>
-
-  <p class="curhat-form-terms">
-    Dengan mengirim, kamu setuju tidak melanggar aturan komunitas {siteName}.
-  </p>
+  <p class="curhat-form__terms">Dengan mengirim, kamu setuju tidak melanggar aturan komunitas {siteName}.</p>
 </form>
 
 <style>
+  .collab-field__hint.is-over { color: #ffb4b4; font-weight: 700; }
+
+  .collab-field__control { background: #ffffff; }
+  .collab-field__control::placeholder { color: #4b5563; opacity: 1; }
+  .collab-field__control:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+  .collab-field__control[aria-invalid='true'] { border-color: #ffb4b4; }
+
+  .collab-field__error { margin: 0 0 0.75rem; font-size: 0.8125rem; font-weight: 600; }
+
   .curhat-account-toggle {
-    display: flex; align-items: center; gap: 8px;
-    padding: 8px 12px; background: rgba(241,255,50,0.12);
-    border: 1px solid rgba(241,255,50,0.45); border-radius: 8px;
-    font-size: 13px; cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 44px;
+    margin-bottom: 0.9rem;
+    padding: 0.5rem 0.85rem;
+    border: 1px solid color-mix(in srgb, var(--site-primary, #f1ff32) 45%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--site-primary, #f1ff32) 12%, transparent);
+    color: #ffffff;
+    font-size: 0.8125rem;
+    cursor: pointer;
   }
-  .curhat-account-toggle em { color: #6b7280; font-style: normal; }
-  .curhat-account-toggle input { width: 16px; height: 16px; cursor: pointer; }
+  .curhat-account-toggle em { color: rgba(255, 255, 255, 0.78); font-style: normal; }
+  .curhat-account-toggle input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--site-primary, #f1ff32);
+    cursor: pointer;
+  }
+  .curhat-account-toggle input:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+
+  .curhat-form__done { margin: 0 0 0.75rem; color: #86efac; font-size: 0.875rem; font-weight: 600; }
+  .curhat-form__submit:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+  .curhat-form__terms { margin: 0.75rem 0 0; color: rgba(255, 255, 255, 0.78); font-size: 0.75rem; }
+
+  @media (max-width: 767px) {
+    /* Phones zoom in on a focused field below 16px. */
+    .collab-field__control { font-size: 1rem; }
+    .curhat-form__submit { min-height: 44px; }
+  }
 </style>

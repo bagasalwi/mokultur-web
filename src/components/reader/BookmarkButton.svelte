@@ -35,12 +35,12 @@
 
 <span class="reader-bookmark" class:reader-bookmark--share={variant === 'share'}>
   {#if loggedIn}
-    <button type="button" class="{baseClass} {className}" class:is-saved={saved} class:is-loading={busy} aria-pressed={saved} aria-label={saved ? 'Hapus dari simpanan' : 'Simpan artikel'} disabled={busy} on:click={toggle}>
+    <button type="button" class="{baseClass} {className}" class:is-saved={saved} class:is-loading={busy} aria-label={saved ? 'Tersimpan, hapus dari simpanan' : 'Simpan artikel'} disabled={busy} on:click={toggle}>
       <i class="bi {saved ? 'bi-bookmark-fill' : 'bi-bookmark'}" aria-hidden="true"></i>
       {#if label}<span class="reader-save__label">{busy ? 'Menyimpan…' : saved ? 'Tersimpan' : 'Simpan'}</span>{/if}
     </button>
   {:else}
-    <a class="{baseClass} {className}" href="/auth/login" rel="nofollow" data-auth-redirect={returnTo} aria-label="Masuk untuk menyimpan artikel">
+    <a class="{baseClass} {className}" href="/auth/login" rel="nofollow" data-auth-redirect={returnTo} aria-label="Simpan artikel (perlu masuk)">
       <i class="bi bi-bookmark" aria-hidden="true"></i>{#if label}<span class="reader-save__label">Simpan</span>{/if}
     </a>
   {/if}

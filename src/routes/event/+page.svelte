@@ -1,6 +1,9 @@
 <script lang="ts">
   import type { PageData } from './$types';
-  import { absoluteUrl, buildBreadcrumb, buildPageTitle } from '$lib/seo';
+  import Seo from '$components/common/Seo.svelte';
+  import ChannelTitle from '$components/ui/ChannelTitle.svelte';
+  import PageHeader from '$components/ui/PageHeader.svelte';
+  import { absoluteUrl } from '$lib/seo';
   import { monthKey, monthLabel } from '$lib/event';
   import type { EventItem } from '$lib/api';
   import EventSpotlight from '$components/event/EventSpotlight.svelte';
@@ -8,9 +11,10 @@
 
   export let data: PageData;
 
+  const trail = [{ name: 'Jadwal Event', path: '/event' }];
+
   $: siteName = data.settings?.site_name ?? 'Mokultur';
-  $: pageTitle = buildPageTitle('Jadwal Event', siteName);
-  $: description = `Jadwal event anime, game, cosplay, dan pop culture terdekat di Indonesia — lengkap dengan tanggal, lokasi, dan link tiket dari ${siteName}.`;
+  $: description = `Jadwal event anime, game, cosplay, dan pop culture terdekat di Indonesia, lengkap dengan tanggal, lokasi, dan link tiket dari ${siteName}.`;
 
   // Filters run on the client: the whole schedule is already on the page, and
   // without JS every event simply stays visible.
@@ -32,38 +36,43 @@
     return acc;
   }, []);
 
+  function showAll() {
+    city = 'all';
+    month = 'all';
+  }
 </script>
 
-<svelte:head>
-  <title>{pageTitle}</title>
-  <meta name="description" content={description} />
-  <link rel="canonical" href={absoluteUrl('/event')} />
-  <meta name="robots" content="index, follow" />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content={pageTitle} />
-  <meta property="og:description" content={description} />
-  <meta property="og:url" content={absoluteUrl('/event')} />
-  {#if spotlight?.poster}<meta property="og:image" content={spotlight.poster} />{/if}
-  <meta name="twitter:card" content="summary_large_image" />
-  {@html `<script type="application/ld+json">${JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'ItemList',
-    name: 'Jadwal Event',
-    itemListElement: data.upcoming.slice(0, 20).map((e, i) => ({ '@type': 'ListItem', position: i + 1, url: absoluteUrl(`/event/${e.slug}`), name: e.name })),
-  })}<\/script>`}
-  {@html `<script type="application/ld+json">${JSON.stringify(buildBreadcrumb([{ name: 'Jadwal Event', path: '/event' }]))}<\/script>`}
-</svelte:head>
+<Seo
+  title="Jadwal Event Anime, Game, dan Cosplay"
+  {description}
+  path="/event"
+  image={spotlight?.poster ? { url: spotlight.poster, alt: `Poster ${spotlight.name}` } : null}
+  {trail}
+  jsonLd={[
+    {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'Jadwal Event',
+      description,
+      url: absoluteUrl('/event'),
+      mainEntity: {
+        '@type': 'ItemList',
+        itemListElement: data.upcoming.slice(0, 20).map((e, i) => ({ '@type': 'ListItem', position: i + 1, url: absoluteUrl(`/event/${e.slug}`), name: e.name })),
+      },
+    },
+  ]}
+/>
 
-<div class="agenda container-xl">
-  <header class="agenda-head">
-    <div>
-      <h1>Jadwal Event</h1>
-      <p class="agenda-head__sub">Event anime, game, cosplay, dan pop culture yang bisa kamu datangi. Tambahkan ke kalender supaya tidak terlewat.</p>
-    </div>
-    <p class="agenda-head__count">
-      <strong>{data.upcoming.length}</strong> event mendatang
-    </p>
-  </header>
+<div class="agenda page-shell container-xl">
+  <PageHeader
+    title="Jadwal Event"
+    description="Event anime, game, cosplay, dan pop culture yang bisa kamu datangi. Tambahkan ke kalender supaya tidak terlewat."
+    {trail}
+  >
+    <svelte:fragment slot="meta">
+      {#if data.upcoming.length}<span><strong>{data.upcoming.length}</strong> event mendatang</span>{/if}
+    </svelte:fragment>
+  </PageHeader>
 
   {#if spotlight}
     <EventSpotlight event={spotlight} />
@@ -73,49 +82,63 @@
     <div class="agenda-filters" role="group" aria-label="Saring jadwal">
       {#if cities.length > 1}
         <div class="agenda-filters__set">
-          <span class="agenda-filters__label">Kota</span>
-          <button type="button" class:is-on={city === 'all'} aria-pressed={city === 'all'} on:click={() => (city = 'all')}>Semua</button>
-          {#each cities as name}
-            <button type="button" class:is-on={city === name} aria-pressed={city === name} on:click={() => (city = name)}>{name}</button>
-          {/each}
+          <span class="agenda-filters__label" id="agenda-city">Kota</span>
+          <ul class="chip-row chip-row--wrap" aria-labelledby="agenda-city">
+            <li><button type="button" class:is-active={city === 'all'} aria-pressed={city === 'all'} on:click={() => (city = 'all')}>Semua</button></li>
+            {#each cities as name (name)}
+              <li><button type="button" class:is-active={city === name} aria-pressed={city === name} on:click={() => (city = name)}>{name}</button></li>
+            {/each}
+          </ul>
         </div>
       {/if}
       {#if months.length > 1}
         <div class="agenda-filters__set">
-          <span class="agenda-filters__label">Bulan</span>
-          <button type="button" class:is-on={month === 'all'} aria-pressed={month === 'all'} on:click={() => (month = 'all')}>Semua</button>
-          {#each months as key}
-            <button type="button" class:is-on={month === key} aria-pressed={month === key} on:click={() => (month = key)}>{monthLabel(key)}</button>
-          {/each}
+          <span class="agenda-filters__label" id="agenda-month">Bulan</span>
+          <ul class="chip-row chip-row--wrap" aria-labelledby="agenda-month">
+            <li><button type="button" class:is-active={month === 'all'} aria-pressed={month === 'all'} on:click={() => (month = 'all')}>Semua</button></li>
+            {#each months as key (key)}
+              <li><button type="button" class:is-active={month === key} aria-pressed={month === key} on:click={() => (month = key)}>{monthLabel(key)}</button></li>
+            {/each}
+          </ul>
         </div>
       {/if}
     </div>
   {/if}
 
-  <section class="agenda-list" aria-label="Agenda event" aria-live="polite">
+  <p class="visually-hidden" role="status">{filtering ? `${matches.length} event cocok` : ''}</p>
+  <section class="agenda-list" aria-label="Agenda event">
     {#if groups.length}
       {#each groups as group (group.key)}
         <h2 class="agenda-month">{monthLabel(group.key)}</h2>
-        {#each group.events as event (event.slug)}
+        {#each group.events as event, i (i)}
           <EventAgendaRow {event} />
         {/each}
       {/each}
     {:else if filtering}
-      <div class="agenda-empty">
-        <p>Belum ada event untuk pilihan ini.</p>
-        <button type="button" class="theme-btn theme-btn--see-all theme-btn--sm" on:click={() => { city = 'all'; month = 'all'; }}>Tampilkan semua</button>
+      <div class="empty-state">
+        <i class="bi bi-calendar2-week" aria-hidden="true"></i>
+        <h2>Belum ada event untuk pilihan ini</h2>
+        <p>Coba kota atau bulan lain.</p>
+        <button type="button" class="theme-btn theme-btn--see-all theme-btn--sm" on:click={showAll}>Tampilkan semua</button>
+      </div>
+    {:else if data.failed}
+      <div class="empty-state" role="alert">
+        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+        <h2>Jadwal belum bisa dimuat</h2>
+        <p>Coba muat ulang halaman ini sebentar lagi.</p>
       </div>
     {:else if !spotlight}
-      <div class="agenda-empty">
+      <div class="empty-state">
         <i class="bi bi-calendar2-week" aria-hidden="true"></i>
-        <p>Belum ada event mendatang. Pantau terus, jadwal baru ditambahkan setiap minggu.</p>
+        <h2>Belum ada event mendatang</h2>
+        <p>Pantau terus, jadwal baru ditambahkan setiap minggu.</p>
       </div>
     {/if}
   </section>
 
   <aside class="agenda-cta">
     <div>
-      <h2>Punya event?</h2>
+      <h2><ChannelTitle title="Punya event?" mark="event?" /></h2>
       <p>Kirim detail event-mu. Kami bantu masukkan ke jadwal dan bicarakan liputannya.</p>
     </div>
     <a class="theme-btn theme-btn--primary" href="/contact?type=event"><i class="bi bi-send" aria-hidden="true"></i> Daftarkan event</a>
@@ -124,12 +147,12 @@
   {#if data.past.length}
     <details class="agenda-past">
       <summary>
-        <span>Sudah lewat</span>
+        <h2>Sudah lewat</h2>
         <small>{data.past.length} event</small>
         <i class="bi bi-chevron-down" aria-hidden="true"></i>
       </summary>
       <div class="agenda-past__list">
-        {#each data.past as event (event.slug)}
+        {#each data.past as event, i (i)}
           <EventAgendaRow {event} past />
         {/each}
       </div>
@@ -138,49 +161,22 @@
 </div>
 
 <style>
-  .agenda { padding-top: 2rem; padding-bottom: 4rem; }
-
-  .agenda-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 2rem; margin-bottom: 1.5rem; }
-  .agenda-head h1 { margin: 0; font-size: clamp(1.75rem, 3vw, 2.5rem); font-weight: 900; letter-spacing: -0.03em; }
-  .agenda-head__sub { margin: 0.5rem 0 0; max-width: 60ch; color: #4b5563; font-size: 0.9375rem; }
-  .agenda-head__count { margin: 0; color: #6b7280; font-size: 0.875rem; }
-  .agenda-head__count strong { font-size: 1.5rem; color: #1a1a1a; font-variant-numeric: tabular-nums; margin-right: 0.15rem; }
-
   .agenda-filters { display: grid; gap: 0.6rem; margin: 2rem 0 0.5rem; }
-  .agenda-filters__set { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
-  .agenda-filters__label { min-width: 3.5rem; font-size: 0.8125rem; font-weight: 700; color: #6b7280; }
-  .agenda-filters button {
-    min-height: 36px;
-    padding: 0 0.9rem;
-    border: 1px solid #e5e7eb;
-    border-radius: 999px;
-    background: #fff;
-    color: #374151;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    transition: border-color 160ms ease, background-color 160ms ease;
-  }
-  .agenda-filters button:hover { border-color: var(--site-dark, #111); }
-  .agenda-filters button.is-on { border-color: transparent; background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #111); }
-  .agenda-filters button:focus-visible { outline: 3px solid var(--site-dark, #111); outline-offset: 2px; }
-
+  .agenda-filters__set { display: flex; align-items: flex-start; gap: 0.4rem; }
+  .agenda-filters__label { flex: none; min-width: 3.5rem; font-size: 0.8125rem; font-weight: 700; line-height: 36px; color: #6b7280; }
   .agenda-list { margin-top: 0.5rem; }
   .agenda-month {
     position: sticky;
-    top: 0;
+    top: var(--site-header-h, 94px);
     z-index: 2;
     margin: 1.75rem 0 0;
     padding: 0.6rem 0;
     background: #fff;
     border-bottom: 2px solid #1a1a1a;
     font-size: 1.125rem;
-    font-weight: 900;
+    font-weight: 800;
     letter-spacing: -0.01em;
   }
-
-  .agenda-empty { padding: 2.5rem 1rem; text-align: center; color: #6b7280; }
-  .agenda-empty i { display: block; font-size: 1.75rem; margin-bottom: 0.5rem; color: #9ca3af; }
-  .agenda-empty p { margin: 0 0 0.75rem; }
 
   .agenda-cta {
     display: flex;
@@ -206,18 +202,17 @@
     border-bottom: 1px solid #ececec;
     cursor: pointer;
     list-style: none;
-    font-size: 1rem;
-    font-weight: 800;
   }
   .agenda-past summary::-webkit-details-marker { display: none; }
+  .agenda-past h2 { margin: 0; font-size: 1.125rem; font-weight: 800; }
   .agenda-past summary small { color: #6b7280; font-weight: 600; font-size: 0.8125rem; }
   .agenda-past summary i { margin-left: auto; transition: transform 200ms ease; }
   .agenda-past[open] summary i { transform: rotate(180deg); }
   .agenda-past summary:focus-visible { outline: 3px solid var(--site-dark, #111); outline-offset: 2px; border-radius: 6px; }
 
-  @media (max-width: 575px) {
-    .agenda { padding-top: 1.25rem; }
-    .agenda-filters__label { min-width: 100%; }
+  @media (max-width: 767px) {
+    .agenda-filters__set { flex-direction: column; }
+    .agenda-filters__label { line-height: 1.4; }
   }
   @media (prefers-reduced-motion: reduce) { .agenda-past summary i { transition: none; } }
 </style>

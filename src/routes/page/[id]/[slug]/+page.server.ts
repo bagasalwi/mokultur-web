@@ -1,12 +1,10 @@
 import type { PageServerLoad } from './$types';
 import { getPage, getPopularTags } from '$lib/api';
-import { error, redirect } from '@sveltejs/kit';
+import { error, isHttpError, isRedirect, redirect } from '@sveltejs/kit';
 
 export const load: PageServerLoad = async ({ params, setHeaders }) => {
   const id = Number(params.id);
-  if (!Number.isFinite(id) || id <= 0) throw error(404, 'Not found');
-
-  setHeaders({ 'cache-control': 'public, max-age=3600, stale-while-revalidate=86400' });
+  if (!Number.isFinite(id) || id <= 0) throw error(404, 'Halaman tidak ditemukan');
 
   try {
     const [pageRes, tagsRes] = await Promise.allSettled([
@@ -17,9 +15,11 @@ export const load: PageServerLoad = async ({ params, setHeaders }) => {
     if (pageRes.status === 'rejected') {
       const e = pageRes.reason;
       if (e?.status === 404) throw error(404, 'Halaman tidak ditemukan');
-      throw error(500, 'Server error');
+      throw e;
     }
 
+    // Set once the API has answered: before that, it would also be sent with an error page.
+    setHeaders({ 'cache-control': 'public, max-age=3600, stale-while-revalidate=86400' });
     const page = pageRes.value.data;
 
     // One page, one indexable URL: any other slug for this id is bounced to the
@@ -33,8 +33,7 @@ export const load: PageServerLoad = async ({ params, setHeaders }) => {
       popularTags: tagsRes.status === 'fulfilled' ? tagsRes.value.data : [],
     };
   } catch (e: any) {
-    if (e?.status >= 300 && e?.status < 400) throw e;
-    if (e?.status === 404 || e?.status === 500) throw e;
-    throw error(500, 'Server error');
+    if (isRedirect(e) || isHttpError(e)) throw e;
+    throw error(503, 'Halaman ini belum bisa dimuat. Coba lagi sebentar lagi.');
   }
 };

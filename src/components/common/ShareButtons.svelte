@@ -4,6 +4,7 @@
   export let compact = false;
 
   let copied = false;
+  let copyFailed = false;
   let copyTimer: ReturnType<typeof setTimeout>;
 
   $: encodedUrl = encodeURIComponent(url);
@@ -16,30 +17,35 @@
       try {
         await navigator.share({ title, url });
         return;
-      } catch {
-        // User dismissed the sheet — fall through to copying.
+      } catch (error) {
+        // Closing the phone's share sheet is an answer, not a failure to fall back from.
+        if (error instanceof DOMException && error.name === 'AbortError') return;
       }
     }
     await copyLink();
   }
 
   async function copyLink() {
+    clearTimeout(copyTimer);
     try {
       await navigator.clipboard.writeText(url);
       copied = true;
-      clearTimeout(copyTimer);
-      copyTimer = setTimeout(() => (copied = false), 2000);
+      copyFailed = false;
     } catch {
       copied = false;
+      copyFailed = true;
     }
+    copyTimer = setTimeout(() => (copied = copyFailed = false), copyFailed ? 6000 : 2000);
   }
+
+  $: message = copied ? 'Tautan tersalin' : copyFailed ? 'Tautan belum tersalin' : '';
 </script>
 
 <div class="share" class:share--compact={compact}>
   {#if !compact}<span class="share__label">Bagikan</span>{/if}
 
   <button type="button" class="share__btn" on:click={share} aria-label="Bagikan">
-    <i class="bi bi-share-fill"></i>
+    <i class="bi bi-share-fill" aria-hidden="true"></i>
   </button>
 
   <a
@@ -49,7 +55,7 @@
     rel="noopener"
     aria-label="Bagikan ke WhatsApp"
   >
-    <i class="bi bi-whatsapp"></i>
+    <i class="bi bi-whatsapp" aria-hidden="true"></i>
   </a>
 
   <a
@@ -59,7 +65,7 @@
     rel="noopener"
     aria-label="Bagikan ke X"
   >
-    <i class="bi bi-twitter-x"></i>
+    <i class="bi bi-twitter-x" aria-hidden="true"></i>
   </a>
 
   <a
@@ -69,14 +75,15 @@
     rel="noopener"
     aria-label="Bagikan ke Facebook"
   >
-    <i class="bi bi-facebook"></i>
+    <i class="bi bi-facebook" aria-hidden="true"></i>
   </a>
 
   <button type="button" class="share__btn" on:click={copyLink} aria-label="Salin tautan">
-    <i class="bi {copied ? 'bi-check-lg' : 'bi-link-45deg'}"></i>
+    <i class="bi {copied ? 'bi-check-lg' : 'bi-link-45deg'}" aria-hidden="true"></i>
   </button>
 
-  {#if copied}<span class="share__copied" role="status">Tautan disalin</span>{/if}
+  {#if message}<span class="share__copied" aria-hidden="true">{message}</span>{/if}
+  <span class="visually-hidden" role="status">{message}</span>
 </div>
 
 <style>
@@ -97,8 +104,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2rem;
-    height: 2rem;
+    width: 2.25rem;
+    height: 2.25rem;
     border: 1px solid var(--bs-border-color, #dee2e6);
     border-radius: 50%;
     background: transparent;
@@ -113,10 +120,12 @@
      site primary is a bright yellow, and white-on-yellow left the glyph
      invisible on hover. */
   .share__btn:hover {
-    background: var(--site-primary, #55ad9b);
-    border-color: var(--site-primary, #55ad9b);
+    background: var(--site-primary, #f1ff32);
+    border-color: var(--site-primary, #f1ff32);
     color: var(--site-primary-contrast, #000);
   }
+
+  .share__btn:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 
   .share--compact .share__btn {
     width: 1.75rem;
@@ -125,7 +134,11 @@
   }
 
   .share__copied {
-    font-size: 0.8rem;
-    color: var(--site-primary, #55ad9b);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  @media (max-width: 767px) {
+    .share__btn, .share--compact .share__btn { width: 2.75rem; height: 2.75rem; }
   }
 </style>

@@ -4,8 +4,8 @@
   export let items: { href: string; label: string; icon: string }[] = [];
 
   /**
-   * /dashboard has to match exactly — otherwise it stays lit on every child
-   * route, since they all start with the same path.
+   * /dashboard has to match exactly, or it stays lit on every child route,
+   * since they all start with the same path.
    */
   function isActive(href: string, current: string): boolean {
     return href === '/dashboard' || href === '/' ? current === href : current.startsWith(href);
@@ -15,14 +15,14 @@
 </script>
 
 <nav class="bnav" aria-label="Navigasi dashboard">
-  {#each items as item}
+  {#each items as item (item.href)}
     <a
       href={item.href}
       class="bnav__item"
       class:bnav__item--active={isActive(item.href, current)}
       aria-current={isActive(item.href, current) ? 'page' : undefined}
     >
-      <i class="bi {item.icon}"></i>
+      <i class="bi {item.icon}" aria-hidden="true"></i>
       <span>{item.label}</span>
     </a>
   {/each}
@@ -37,7 +37,7 @@
     /* Under the cookie banner (1080) so consent still wins, above page content. */
     z-index: 1030;
     display: flex;
-    background: #fff;
+    background: var(--bs-body-bg, #fff);
     border-top: 1px solid #e5e7eb;
     box-shadow: 0 -2px 12px rgb(10 10 10 / 6%);
     /* Clears the iOS home indicator; resolves to 0 everywhere else. */
@@ -45,7 +45,10 @@
   }
 
   .bnav__item {
-    flex: 1;
+    position: relative;
+    /* Sized by their labels, so the longest one still fits a 320px phone. */
+    flex: 1 1 auto;
+    min-width: 44px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -54,10 +57,10 @@
     /* 56px + label keeps the whole tab comfortably over the ~44px a fingertip
        covers, so the icon is never the only thing worth aiming at. */
     min-height: 56px;
-    padding: 8px 4px;
-    font-size: 11px;
+    padding: 8px 3px;
+    font-size: 0.75rem;
     font-weight: 700;
-    color: #9ca3af;
+    color: #6b7280;
     text-decoration: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -91,8 +94,10 @@
     background: var(--site-primary, #f1ff32);
   }
 
-  .bnav__item {
-    position: relative;
+  .bnav__item:focus-visible {
+    border-radius: 12px;
+    outline: 3px solid currentColor;
+    outline-offset: -3px;
   }
 
   @media (min-width: 861px) {

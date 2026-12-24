@@ -1,168 +1,129 @@
 <script lang="ts">
   import type { PageData } from './$types';
   import type { TalentTier } from '$lib/api';
-  import { absoluteUrl, buildPageTitle } from '$lib/seo';
-  import { TIER_LABELS } from '$lib/talent';
-  import TalentHero from '$components/talent/TalentHero.svelte';
+  import Seo from '$components/common/Seo.svelte';
+  import Carousel from '$components/ui/Carousel.svelte';
+  import PageHeader from '$components/ui/PageHeader.svelte';
+  import SectionHead from '$components/ui/SectionHead.svelte';
   import TalentCard from '$components/talent/TalentCard.svelte';
+  import TalentSpotlight from '$components/talent/TalentSpotlight.svelte';
+  import { absoluteUrl } from '$lib/seo';
+  import { compactNumber } from '$lib/format';
+  import { TIER_LABELS } from '$lib/talent';
 
   export let data: PageData;
 
-  $: siteName = data.settings?.site_name ?? 'Mokultur';
-  $: canonical = absoluteUrl('/talent');
+  const path = '/talent';
+  const title = 'Talent dan Kreator';
+  const trail = [{ name: 'Talent', path }];
+  /** With fewer talents than this the spotlight would only repeat the grid below it. */
+  const MIN_FOR_SPOTLIGHT = 3;
 
-  const description = 'Kreator/Talent yang sudah bekerja sama dengan Mokultur, Yuk di cek profil mereka!';
+  $: siteName = data.settings?.site_name ?? 'Mokultur';
+  $: intro = `Kreator dan talent yang sudah bekerja sama dengan ${siteName}.`;
+  $: description = `${intro} Lihat profil, reels kolaborasi, dan portofolio mereka, lalu ajak bekerja sama.`;
+
+  $: stats = [
+    { value: String(data.stats.talentCount), label: 'talent' },
+    { value: compactNumber(data.stats.totalFollowers), label: 'total pengikut Instagram' },
+    { value: String(data.stats.totalReels), label: 'reels kolaborasi' },
+  ].filter((s) => s.value !== '0');
 
   type Filter = TalentTier | 'all';
-
   let filter: Filter = 'all';
 
-  // Only offer a chip for a tier somebody actually has, so the row never shows
-  // a filter that returns nothing.
-  $: tiers = (['verified', 'partner', 'general'] as TalentTier[]).filter((tier) =>
-    data.talents.some((t) => t.talentTier === tier),
-  );
+  // A chip only for a tier somebody has, so no filter comes up empty.
+  $: tiers = (['verified', 'partner', 'general'] as TalentTier[])
+    .map((tier) => ({ tier, count: data.talents.filter((t) => t.talentTier === tier).length }))
+    .filter((t) => t.count > 0);
   $: shown = filter === 'all' ? data.talents : data.talents.filter((t) => t.talentTier === filter);
 </script>
 
-<svelte:head>
-  <title>{buildPageTitle('Talent', siteName)}</title>
-  <meta name="description" content={description} />
-  <link rel="canonical" href={canonical} />
-  <meta property="og:title" content={buildPageTitle('Talent', siteName)} />
-  <meta property="og:description" content={description} />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content={canonical} />
-  <meta name="twitter:card" content={data.settings?.og_image ? 'summary_large_image' : 'summary'} />
-  {#if data.settings?.og_image}
-    <meta property="og:image" content={data.settings.og_image} />
-    <meta name="twitter:image" content={data.settings.og_image} />
+<Seo
+  {title}
+  {description}
+  {path}
+  {trail}
+  jsonLd={[{
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: title,
+    description,
+    url: absoluteUrl(path),
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: data.talents.map((t, i) => ({ '@type': 'ListItem', position: i + 1, url: absoluteUrl(`/talent/${t.slug}`), name: t.alias })),
+    },
+  }]}
+/>
+
+<div class="page-shell container-xl">
+  <PageHeader title="Talent" lead="Daftar" description="{intro} Yuk, dicek profil mereka!" {trail}>
+    <svelte:fragment slot="meta">
+      {#each stats as stat (stat.label)}<span>{stat.value} {stat.label}</span>{/each}
+    </svelte:fragment>
+  </PageHeader>
+
+  {#if data.featured.length && data.stats.talentCount >= MIN_FOR_SPOTLIGHT}
+    <div class="page-feature">
+      <Carousel items={data.featured} label="Talent unggulan" let:item>
+        <TalentSpotlight talent={item} />
+      </Carousel>
+    </div>
   {/if}
-</svelte:head>
 
-<TalentHero featured={data.featured} stats={data.stats} {description} />
-
-<div class="container-xl pb-5 talent-body">
   {#if data.talents.length}
-    {#if tiers.length > 1}
-      <div class="talent-filters" role="group" aria-label="Saring talent">
-        <button
-          type="button"
-          class="talent-chip"
-          class:talent-chip--active={filter === 'all'}
-          on:click={() => (filter = 'all')}
-        >
-          Semua <span class="talent-chip__count">{data.talents.length}</span>
-        </button>
-        {#each tiers as tier (tier)}
-          <button
-            type="button"
-            class="talent-chip"
-            class:talent-chip--active={filter === tier}
-            on:click={() => (filter = tier)}
-          >
-            {TIER_LABELS[tier]}
-            <span class="talent-chip__count">{data.talents.filter((t) => t.talentTier === tier).length}</span>
+    <section aria-labelledby="talent-list-heading">
+      <SectionHead title="Semua talent" headingId="talent-list-heading" />
+
+      {#if tiers.length > 1}
+        <div class="chip-row talent-filters" role="group" aria-label="Saring talent">
+          <button type="button" class:is-active={filter === 'all'} aria-pressed={filter === 'all'} on:click={() => (filter = 'all')}>
+            Semua <span class="talent-count">{data.talents.length}</span>
           </button>
+          {#each tiers as { tier, count } (tier)}
+            <button type="button" class:is-active={filter === tier} aria-pressed={filter === tier} on:click={() => (filter = tier)}>
+              {TIER_LABELS[tier]} <span class="talent-count">{count}</span>
+            </button>
+          {/each}
+        </div>
+        <p class="visually-hidden" role="status">{shown.length} dari {data.talents.length} talent ditampilkan</p>
+      {/if}
+
+      <ul class="talent-grid">
+        {#each shown as talent, i (i)}
+          <li><TalentCard {talent} /></li>
         {/each}
-      </div>
-    {/if}
-
-    <div class="section-head">
-      <h2 class="section-head__title">Semua Talent</h2>
-      <p class="section-head__sub">{shown.length} dari {data.talents.length} talent.</p>
-    </div>
-
-    <div class="talent-grid">
-      {#each shown as talent (talent.slug)}
-        <TalentCard {talent} />
-      {/each}
-    </div>
+      </ul>
+    </section>
   {:else}
-    <p class="text-muted">Belum ada talent yang ditampilkan.</p>
+    <div class="empty-state">
+      <i class="bi bi-people" aria-hidden="true"></i>
+      <h2>Belum ada talent yang ditampilkan</h2>
+      <p>Profil kreator yang bekerja sama dengan {siteName} akan muncul di sini.</p>
+    </div>
   {/if}
 </div>
 
 <style>
-  .talent-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 1.5rem;
-  }
+  .talent-filters { margin-bottom: 1.25rem; }
+  .talent-count { font-weight: 500; font-variant-numeric: tabular-nums; }
 
-  .talent-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.4rem 0.9rem;
-    border: 1px solid var(--bs-border-color, #dee2e6);
-    border-radius: 999px;
-    background: transparent;
-    font-size: 0.85rem;
-    font-weight: 800;
-    color: inherit;
-    transition:
-      background-color 0.15s ease,
-      border-color 0.15s ease,
-      color 0.15s ease;
-  }
-
-  .talent-chip:hover {
-    border-color: var(--site-primary, #f1ff32);
-  }
-
-  .talent-chip--active {
-    background: var(--site-dark, #0a0a0a);
-    border-color: var(--site-dark, #0a0a0a);
-    color: var(--site-primary, #f1ff32);
-  }
-
-  .talent-chip__count {
-    font-size: 0.72rem;
-    opacity: 0.65;
-  }
-
-  .section-head {
-    margin-bottom: 1rem;
-    padding-left: 0.75rem;
-    border-left: 4px solid var(--site-primary, #f1ff32);
-  }
-
-  .section-head__title {
-    margin: 0;
-    font-size: 1.1rem;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-  }
-
-  .section-head__sub {
-    margin: 0.15rem 0 0;
-    font-size: 0.85rem;
-    color: var(--bs-secondary-color, #6c757d);
-  }
-
-  /* auto-fill rather than a fixed count: with only one or two talents a rigid
-     4-column grid left a card stranded beside three empty tracks. */
-  /* Fixed tracks rather than auto-fill: with auto-fill a single talent sat at
-     205px on the far left of an otherwise empty row. Four across matches the
-     event and article grids, so cards are the same size across the site. */
+  /* Fixed tracks: with auto-fill a single talent would stretch or sit alone at an odd size. */
   .talent-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 1.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
+  .talent-grid li { display: grid; min-width: 0; }
 
-  @media (max-width: 991.98px) {
-    .talent-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
+  @media (max-width: 991px) {
+    .talent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
-
-  @media (max-width: 767.98px) {
-    .talent-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.75rem;
-    }
+  @media (max-width: 767px) {
+    .talent-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
   }
 </style>

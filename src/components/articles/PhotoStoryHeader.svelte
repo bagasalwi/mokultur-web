@@ -12,7 +12,7 @@
 </script>
 
 <div class="story-header" class:two-photos={tiles.length === 2}>
-  {#each tiles as index, tile}
+  {#each tiles as index, tile (index)}
     {@const photo = story.photos[index]}
     <a href={`#photo-${index + 1}`} class:story-header__cover={tile === 0} on:click={(event) => open(event, index)} aria-label={`Lihat foto ${index + 1}: ${photo.alt}`}>
       <img src={imgUrl(photo.url, tile === 0 ? 1080 : 480) ?? photo.url} srcset={imgSrcset(photo.url, tile === 0 ? 480 : 240)} sizes={tile === 0 ? '(max-width: 991px) 100vw, 480px' : '(max-width: 991px) 50vw, 240px'} alt={photo.alt} width={photo.width ?? undefined} height={photo.height ?? undefined} loading="eager" fetchpriority={tile === 0 ? 'high' : 'auto'} decoding="async" />
@@ -27,6 +27,8 @@
   .story-header .story-header__cover { grid-column: 1 / -1; aspect-ratio: 16 / 10; }
   .two-photos a:not(.story-header__cover) { grid-column: 1 / -1; aspect-ratio: 16 / 6; }
   .story-header img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .story-header__count { position: absolute; right: 10px; bottom: 10px; padding: 7px 11px; background: #111; color: var(--site-primary, #f1ff32); border-radius: 4px; font-size: .8rem; font-weight: 600; }
-  .story-header a:focus-visible { outline: 3px solid var(--site-primary, #f1ff32); outline-offset: -4px; }
+  .story-header__count { position: absolute; right: 10px; bottom: 10px; padding: 7px 13px; background: #111; color: var(--site-primary, #f1ff32); border-radius: 999px; font-size: .8rem; font-weight: 600; }
+  /* The frame clips its corners, so the focus ring is drawn inside the photo. */
+  .story-header a:focus-visible { outline: none; }
+  .story-header a:focus-visible::after { content: ''; position: absolute; inset: 0; border: 3px solid #fff; box-shadow: inset 0 0 0 2px #111; }
 </style>

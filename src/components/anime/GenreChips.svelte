@@ -12,7 +12,7 @@
   $: shown = max === null ? genres : genres.slice(0, max);
 
   function href(slug: string): string {
-    return year === null ? `/anime?genre=${slug}` : `/anime?genreYear=${year}&genre=${slug}`;
+    return `/anime?${year === null ? '' : `genreYear=${year}&`}genre=${slug}#telusuri`;
   }
 </script>
 
@@ -20,7 +20,7 @@
      backfill that will never be complete, and an empty chip row reads as broken. -->
 {#if shown.length}
   <ul class="chips chips--{tone}">
-    {#each shown as genre (genre.slug)}
+    {#each shown as genre, i (i)}
       <li>
         {#if linked}
           <a class="chip" href={href(genre.slug)}>{genre.name}</a>
@@ -43,12 +43,14 @@
   }
 
   .chip {
-    display: inline-block;
-    padding: 0.2rem 0.55rem;
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 0 0.6rem;
     border-radius: 999px;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 600;
-    line-height: 1.4;
+    line-height: 1;
     text-decoration: none;
     white-space: nowrap;
     transition: background-color 0.15s ease, color 0.15s ease;
@@ -60,18 +62,26 @@
   }
 
   .chips--light .chip:hover {
-    background: var(--site-primary, #55ad9b);
-    color: var(--site-primary-contrast, #fff);
+    background: var(--site-primary, #f1ff32);
+    color: var(--site-primary-contrast, #111111);
   }
 
   .chips--dark .chip {
     background: rgba(255, 255, 255, 0.16);
     color: #fff;
-    backdrop-filter: blur(4px);
+  }
+
+  .chip:focus-visible {
+    outline: 3px solid var(--site-dark, #111111);
+    outline-offset: 2px;
+  }
+
+  .chips--dark .chip:focus-visible {
+    outline-color: #fff;
   }
 
   .chips--dark .chip:hover {
-    background: var(--site-primary, #55ad9b);
-    color: var(--site-primary-contrast, #fff);
+    background: var(--site-primary, #f1ff32);
+    color: var(--site-primary-contrast, #111111);
   }
 </style>

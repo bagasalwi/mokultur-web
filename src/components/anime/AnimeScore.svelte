@@ -5,7 +5,7 @@
 </script>
 
 {#if score !== null}
-  <div class="score score--{size}" aria-label={`Skor MyAnimeList ${score.toFixed(2)}`}>
+  <div class="score score--{size}" role="img" aria-label={`Skor MyAnimeList ${score.toFixed(2)}`}>
     <span class="score__value">{score.toFixed(2)}</span>
     {#if size !== 'sm'}<span class="score__label">{label}</span>{/if}
   </div>
@@ -18,24 +18,23 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    background: var(--site-primary, #55ad9b);
-    color: var(--site-primary-contrast, #fff);
-    border-radius: 0.75rem;
+    background: var(--site-primary, #f1ff32);
+    color: var(--site-primary-contrast, #111111);
+    border-radius: 12px;
     line-height: 1;
     font-variant-numeric: tabular-nums;
   }
 
   .score__value {
-    font-weight: 900;
-    letter-spacing: -0.04em;
+    font-weight: 800;
+    letter-spacing: -0.03em;
   }
 
   .score__label {
     margin-top: 0.25rem;
-    font-size: 0.6rem;
+    font-size: 0.75rem;
     font-weight: 700;
-    letter-spacing: 0.14em;
-    opacity: 0.85;
+    letter-spacing: 0.06em;
   }
 
   .score--xl {
@@ -57,8 +56,8 @@
   }
 
   .score--sm {
-    padding: 0.25rem 0.45rem;
-    border-radius: 0.45rem;
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
   }
 
   .score--sm .score__value {

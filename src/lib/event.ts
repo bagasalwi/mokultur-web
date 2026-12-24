@@ -33,6 +33,13 @@ function parts(iso: string): { y: number; m: number; d: number } | null {
   return { y, m, d };
 }
 
+/** Editors type the price freely ("Mulai Rp75.000", "Gratis"); a bare number ("250000") reads as "Rp250.000". */
+export function priceText(label: string | null | undefined): string | null {
+  const text = label?.trim();
+  if (!text) return null;
+  return /^\d{4,}$/.test(text) ? `Rp${Number(text).toLocaleString('id-ID')}` : text;
+}
+
 /** "Sab, 12 Okt 2026" */
 export function formatDate(iso: string | null): string {
   const p = iso ? parts(iso) : null;

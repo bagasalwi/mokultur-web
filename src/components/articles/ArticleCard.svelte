@@ -29,9 +29,9 @@
       {/if}
       <div class="article-card--horizontal__body">
         {#if article.category}
-          <span class="badge badge-main" style="font-size:0.65rem">{article.category.name}</span>
+          <span class="badge badge-main" style="font-size:0.75rem">{article.category.name}</span>
         {/if}
-        <h6 class="article-card--horizontal__title">{article.title}</h6>
+        <h3 class="article-card--horizontal__title">{article.title}</h3>
         <small class="text-muted">{meta}</small>
       </div>
     </a>
@@ -71,9 +71,9 @@
         <img src={imgUrl(article.image, 480) ?? '/images/noimage.png'} srcset={imgSrcset(article.image, 300)} sizes="(max-width: 767px) 72vw, (max-width: 991px) 50vw, 25vw" alt={article.title} loading="lazy" decoding="async" on:error={imgFallback} />
         <div class="article-card--magazine__overlay">
           {#if article.category}
-            <span class="badge badge-main mb-1" style="font-size:0.6rem">{article.category.name}</span>
+            <span class="badge badge-main mb-1" style="font-size:0.75rem">{article.category.name}</span>
           {/if}
-          <div class="article-card--magazine__title">{article.title}</div>
+          <h3 class="article-card--magazine__title">{article.title}</h3>
           <span class="article-card--magazine__meta">{meta}</span>
         </div>
       </div>
@@ -85,8 +85,8 @@
     {#if article.category}
       <span class="article-card-compact-news__category">{article.category.name}</span>
     {/if}
-    <h6>{article.title}</h6>
-    <time datetime={article.publishDate ?? ''}>{meta}</time>
+    <h3>{article.title}</h3>
+    <time datetime={article.publishDate ?? undefined}>{meta}</time>
   </a>
 
 {:else if variant === 'feature-tile'}
@@ -96,8 +96,8 @@
       {#if article.category}
         <span class="badge badge-main">{article.category.name}</span>
       {/if}
-      <h6>{article.title}</h6>
-      <time datetime={article.publishDate ?? ''}>{meta}</time>
+      <h3>{article.title}</h3>
+      <time datetime={article.publishDate ?? undefined}>{meta}</time>
     </div>
   </a>
 
@@ -108,8 +108,8 @@
       {#if article.category}
         <span>{article.category.name}</span>
       {/if}
-      <h6>{article.title}</h6>
-      <time datetime={article.publishDate ?? ''}>{meta}</time>
+      <h3>{article.title}</h3>
+      <time datetime={article.publishDate ?? undefined}>{meta}</time>
     </div>
   </a>
 
@@ -217,7 +217,7 @@
     .vcard__body { padding: 0.625rem 0.75rem 0.75rem; }
     .vcard__badges { margin-bottom: 0.375rem; }
     .vcard__badges .badge-main {
-      font-size: 0.6875rem;
+      font-size: 0.75rem;
       padding: 0.2rem 0.45rem;
       border-radius: 4px;
     }

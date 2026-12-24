@@ -9,6 +9,8 @@
   let active = 0;
   let timer: ReturnType<typeof setInterval> | null = null;
   let paused = false;
+  /** Set by the pause button; hover and focus only pause while they last. */
+  let stopped = false;
   let reduceMotion = false;
 
   // Drag state. `moved` distinguishes a swipe from a click so links inside a
@@ -29,7 +31,7 @@
 
   function start() {
     stop();
-    if (items.length < 2 || paused || reduceMotion) return;
+    if (items.length < 2 || paused || stopped || reduceMotion) return;
     timer = setInterval(() => go(active + 1), interval);
   }
 
@@ -47,6 +49,11 @@
 
   function resume() {
     paused = false;
+    start();
+  }
+
+  function toggleAuto() {
+    stopped = !stopped;
     start();
   }
 
@@ -186,24 +193,28 @@
 
     {#if items.length > 1}
       <button class="carousel__nav carousel__nav--prev" type="button" on:click={() => select(active - 1)} aria-label="Slide sebelumnya">
-        <i class="bi bi-chevron-left"></i>
+        <i class="bi bi-chevron-left" aria-hidden="true"></i>
       </button>
       <button class="carousel__nav carousel__nav--next" type="button" on:click={() => select(active + 1)} aria-label="Slide berikutnya">
-        <i class="bi bi-chevron-right"></i>
+        <i class="bi bi-chevron-right" aria-hidden="true"></i>
       </button>
 
-      <div class="carousel__dots" role="tablist" aria-label="Pilih slide">
+      <div class="carousel__dots" role="group" aria-label="Pilih slide">
         {#each items as _, i (i)}
           <button
             type="button"
-            role="tab"
             class="carousel__dot"
             class:carousel__dot--active={i === active}
-            aria-selected={i === active}
+            aria-current={i === active ? 'true' : undefined}
             aria-label={`Slide ${i + 1}`}
             on:click={() => select(i)}
           ></button>
         {/each}
+        {#if !reduceMotion}
+          <button type="button" class="carousel__auto" aria-label={stopped ? 'Putar slide otomatis' : 'Jeda slide otomatis'} on:click={toggleAuto}>
+            <i class="bi {stopped ? 'bi-play-fill' : 'bi-pause-fill'}" aria-hidden="true"></i>
+          </button>
+        {/if}
       </div>
     {/if}
   </section>
@@ -284,7 +295,15 @@
   }
 
   .carousel__nav:hover {
-    background: var(--site-primary, #55ad9b);
+    background: var(--site-primary, #f1ff32);
+    color: var(--site-primary-contrast, #111);
+  }
+
+  /* A touch screen has no hover to reveal them. */
+  @media (hover: none) {
+    .carousel__nav {
+      opacity: 1;
+    }
   }
 
   .carousel__nav--prev {
@@ -297,24 +316,44 @@
 
   .carousel__dots {
     display: flex;
+    align-items: center;
     justify-content: center;
-    gap: 0.4rem;
-    margin-top: 0.75rem;
+    margin-top: 0.5rem;
   }
 
-  .carousel__dot {
-    width: 0.5rem;
-    height: 0.5rem;
+  /* A 24px target around an 8px dot. */
+  .carousel__dot,
+  .carousel__auto {
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
     padding: 0;
     border: 0;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.2);
-    transition: width 0.25s ease, background-color 0.25s ease;
+    border-radius: 8px;
+    background: none;
+    color: inherit;
   }
 
-  .carousel__dot--active {
-    width: 1.4rem;
-    background: var(--site-primary, #55ad9b);
+  .carousel__dot::before {
+    content: '';
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: currentColor;
+    opacity: 0.35;
+    transition: width 0.25s ease, opacity 0.25s ease;
+  }
+
+  .carousel__dot--active::before {
+    width: 1.25rem;
+    opacity: 1;
+  }
+
+  .carousel__dot:focus-visible,
+  .carousel__auto:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 1px;
   }
 
   @media (prefers-reduced-motion: reduce) {

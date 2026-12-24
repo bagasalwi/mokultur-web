@@ -1,63 +1,76 @@
 <script lang="ts">
   import type { PageData } from './$types';
+  import { tick } from 'svelte';
   import { PUBLIC_API_URL } from '$env/static/public';
-  import CurhatCard from '$components/curhatan/CurhatCard.svelte';
-  import { absoluteUrl, buildBreadcrumb } from '$lib/seo';
   import { curhatExcerpt, curhatPath } from '$lib/curhat';
+  import { clip } from '$lib/format';
+  import { imgSrcset, imgUrl } from '$lib/img';
+  import { modal } from '$lib/modal';
+  import { absoluteUrl } from '$lib/seo';
+  import Seo from '$components/common/Seo.svelte';
+  import ShareSheet from '$components/common/ShareSheet.svelte';
+  import CurhatCard from '$components/curhatan/CurhatCard.svelte';
+  import Breadcrumbs from '$components/ui/Breadcrumbs.svelte';
+  import SectionHead from '$components/ui/SectionHead.svelte';
 
   export let data: PageData;
 
   $: c = data.curhatan;
   $: siteName = data.settings?.site_name ?? 'Mokultur';
-  // The site's own host: PUBLIC_API_URL here sent Google to api.mokultur.com,
-  // which is disallowed in its robots.txt and redirects back.
-  $: canonicalUrl = absoluteUrl(curhatPath(c));
-  $: metaDesc = curhatExcerpt(c.curhatan, 158);
-  // Every post used to share "Curhatan <name>"; the text itself is what tells them apart.
-  $: pageTitle = `"${curhatExcerpt(c.curhatan, 60)}" — Curhatan ${c.curhatanDari}`;
-  $: jsonLd = [
-    {
-      '@context': 'https://schema.org',
-      '@type': 'SocialMediaPosting',
-      '@id': canonicalUrl,
-      url: canonicalUrl,
-      mainEntityOfPage: canonicalUrl,
-      headline: curhatExcerpt(c.curhatan, 110),
-      text: c.curhatan,
-      ...(c.createdAt ? { datePublished: c.createdAt } : {}),
-      ...(c.gambar ? { image: c.gambar } : {}),
-      author: { '@type': 'Person', name: c.curhatanDari },
-      isPartOf: { '@type': 'WebPage', '@id': absoluteUrl('/curhatan'), name: 'Curhatan' },
-      interactionStatistic: [
-        { '@type': 'InteractionCounter', interactionType: 'https://schema.org/LikeAction', userInteractionCount: c.like ?? 0 },
-        { '@type': 'InteractionCounter', interactionType: 'https://schema.org/ViewAction', userInteractionCount: c.view ?? 0 },
-      ],
-    },
-    buildBreadcrumb([{ name: 'Curhatan', path: '/curhatan' }, { name: curhatExcerpt(c.curhatan, 60), path: curhatPath(c) }]),
-  ];
+  $: path = curhatPath(c);
+  $: canonicalUrl = absoluteUrl(path);
+  $: trail = [{ name: 'Curhatan', path: '/curhatan' }, { name: curhatExcerpt(c.curhatan, 48), path }];
+  $: description = c.curhatan.trim().length > 100
+    ? curhatExcerpt(c.curhatan, 158)
+    : clip(`“${curhatExcerpt(c.curhatan, 100)}” Curhatan dari ${c.curhatanDari} di ${siteName}. Beri suka, bagikan, atau tulis ceritamu sendiri.`, 158);
 
-  // — Upvote —
-  let likes = data.curhatan.like ?? 0;
+  $: posting = {
+    '@context': 'https://schema.org',
+    '@type': 'SocialMediaPosting',
+    '@id': canonicalUrl,
+    url: canonicalUrl,
+    mainEntityOfPage: canonicalUrl,
+    headline: curhatExcerpt(c.curhatan, 110),
+    text: c.curhatan,
+    ...(c.createdAt ? { datePublished: c.createdAt } : {}),
+    ...(c.gambar ? { image: c.gambar } : {}),
+    author: { '@type': 'Person', name: c.curhatanDari },
+    isPartOf: { '@type': 'WebPage', '@id': absoluteUrl('/curhatan'), name: 'Curhatan' },
+    interactionStatistic: [
+      { '@type': 'InteractionCounter', interactionType: 'https://schema.org/LikeAction', userInteractionCount: c.like ?? 0 },
+      { '@type': 'InteractionCounter', interactionType: 'https://schema.org/ViewAction', userInteractionCount: c.view ?? 0 },
+    ],
+  };
+
+  let shownId: number | null = null;
+  let likes = 0;
   let voted = false;
-
-  // — Share —
-  let shareOpen = false;
-  let copyDone = false;
-
-  // — Download —
   let downloadLoading = false;
+  let actionError = '';
 
-  // — Lapor —
   let laporOpen = false;
   let laporSelected: number | null = null;
   let laporLoading = false;
   let laporDone = false;
   let laporError = '';
+  let doneButton: HTMLButtonElement | null = null;
+
+  // "Curhatan lain" opens another post in this same component.
+  $: if (c.id !== shownId) startPost(c);
+
+  function startPost(post: PageData['curhatan']) {
+    shownId = post.id;
+    likes = post.like ?? 0;
+    voted = false;
+    actionError = '';
+    laporDone = false;
+    closeLapor();
+  }
 
   const laporOptions = [
-    { id: 1, label: 'Ada kekerasan / ancaman',    icon: 'bi-exclamation-triangle-fill', iconClass: 'text-warning', desc: 'Termasuk intimidasi atau glorifikasi kekerasan.' },
-    { id: 2, label: 'Bocorin data pribadi orang',  icon: 'bi-shield-exclamation',        iconClass: 'text-danger',  desc: 'Nama, kontak, atau identitas yg gak seharusnya dibuka.' },
-    { id: 3, label: 'Ujaran kebencian',            icon: 'bi-emoji-angry-fill',          iconClass: 'text-danger',  desc: 'Nyerang identitas atau kelompok, melewati batas wajar.' },
+    { id: 1, label: 'Ada kekerasan / ancaman', icon: 'bi-exclamation-triangle-fill', desc: 'Termasuk intimidasi atau glorifikasi kekerasan.' },
+    { id: 2, label: 'Bocorin data pribadi orang', icon: 'bi-shield-exclamation', desc: 'Nama, kontak, atau identitas yang gak seharusnya dibuka.' },
+    { id: 3, label: 'Ujaran kebencian', icon: 'bi-emoji-angry-fill', desc: 'Nyerang identitas atau kelompok, melewati batas wajar.' },
   ];
 
   function closeLapor() {
@@ -66,52 +79,60 @@
     laporError = '';
   }
 
-  function formatDate(iso: string | null) {
-    if (!iso) return '';
-    return new Date(iso).toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
+  function formatDate(iso: string) {
+    return new Date(iso).toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Jakarta' });
   }
 
   async function handleUpvote() {
     if (voted) return;
+    const { id } = c;
+    const before = likes;
     voted = true;
     likes += 1;
+    actionError = '';
     try {
-      const res = await fetch(`${PUBLIC_API_URL}/api/curhatan/${c.id}/upvote`, { method: 'POST' });
-      const json = await res.json();
-      likes = json.likes ?? likes;
+      const res = await fetch(`${PUBLIC_API_URL}/api/curhatan/${id}/upvote`, { method: 'POST' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json: { likes?: number } = await res.json();
+      if (id === c.id) likes = json.likes || likes;
     } catch {
-      likes -= 1;
+      if (id !== c.id) return;
       voted = false;
+      likes = before;
+      actionError = 'Suka belum tersimpan. Coba lagi sebentar lagi.';
     }
   }
 
-  async function handleCopyLink() {
-    try {
-      await navigator.clipboard.writeText(canonicalUrl);
-      copyDone = true;
-      setTimeout(() => { copyDone = false; }, 2000);
-    } catch { /* ignore */ }
-  }
-
   async function handleLapor() {
-    if (!laporSelected || laporLoading) return;
+    if (laporLoading) return;
+    if (!laporSelected) {
+      laporError = 'Pilih salah satu alasan dulu.';
+      return;
+    }
     laporError = '';
     laporLoading = true;
     try {
-      await fetch(`${PUBLIC_API_URL}/api/curhatan/${c.id}/lapor`, {
+      const res = await fetch(`${PUBLIC_API_URL}/api/curhatan/${c.id}/lapor`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ laporan: laporSelected }),
       });
+      if (!res.ok) {
+        laporError = res.status === 429
+          ? 'Terlalu sering melapor. Tunggu sebentar, lalu coba lagi.'
+          : 'Laporan belum terkirim karena server bermasalah. Coba lagi sebentar lagi.';
+        return;
+      }
       laporDone = true;
+      await tick();
+      doneButton?.focus();
     } catch {
-      laporError = 'Gagal mengirim laporan. Coba lagi.';
+      laporError = 'Laporan belum terkirim. Periksa koneksi internetmu, lalu coba lagi.';
     } finally {
       laporLoading = false;
     }
   }
 
-  // — Canvas download helpers —
   function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
     const lines: string[] = [];
     for (const para of text.split(/\n/)) {
@@ -165,8 +186,8 @@
 
     const siteDark = cssVar('--site-dark', '#0a0a0a');
     const sitePrimary = cssVar('--site-primary', '#f1ff32');
-    const siteAccentGlow = cssVar('--site-accent-glow', '#a51d2d');
-    const accentRgb = parseColor(siteAccentGlow) ?? { r: 165, g: 29, b: 45 };
+    const siteAccentGlow = cssVar('--site-accent-glow', '#f1ff32');
+    const accentRgb = parseColor(siteAccentGlow) ?? { r: 241, g: 255, b: 50 };
 
     const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, siteDark);
@@ -270,14 +291,16 @@
     ctx.fillStyle = 'rgba(255,255,255,0.72)';
     ctx.font = '600 22px Inter, system-ui, sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText(window.location.host.replace(/^www\./, '') + '/curhat', W - PAD_X, footerY + 32);
+    ctx.fillText(window.location.host.replace(/^www\./, '') + '/curhatan', W - PAD_X, footerY + 32);
     ctx.textAlign = 'left';
 
     return canvas;
   }
 
   async function handleDownload() {
+    if (downloadLoading) return;
     downloadLoading = true;
+    actionError = '';
     try {
       const canvas = await generateCanvas();
       const a = document.createElement('a');
@@ -286,200 +309,248 @@
       a.click();
     } catch (err) {
       console.error('Unduh gagal:', err);
+      actionError = 'Gambar belum bisa dibuat. Coba lagi.';
     } finally {
       downloadLoading = false;
     }
   }
-
-  $: shareTitle = encodeURIComponent(`Curhatan ${c.curhatanDari}`);
-  $: shareLink = encodeURIComponent(canonicalUrl);
-  $: waUrl = `https://api.whatsapp.com/send?text=${shareTitle}%0A%0A${shareLink}`;
-  $: twUrl = `https://twitter.com/share?text=${shareTitle}&url=${shareLink}`;
-  $: fbUrl = `https://www.facebook.com/sharer.php?u=${shareLink}`;
 </script>
 
+<Seo
+  title={`Curhatan: “${curhatExcerpt(c.curhatan, 36)}”`}
+  shareTitle={`“${curhatExcerpt(c.curhatan, 60)}”, curhatan dari ${c.curhatanDari}`}
+  {description}
+  {path}
+  type="article"
+  image={c.gambar}
+  {trail}
+  jsonLd={[posting]}
+/>
+
 <svelte:head>
-  <title>{pageTitle} - {siteName}</title>
-  <meta name="description" content={metaDesc} />
-  <meta name="robots" content="index, follow" />
-  <link rel="canonical" href={canonicalUrl} />
-  <meta property="og:type" content="article" />
-  <meta property="og:title" content={pageTitle} />
-  <meta property="og:description" content={metaDesc} />
-  <meta property="og:url" content={canonicalUrl} />
-  {#if c.gambar}
-    <meta property="og:image" content={c.gambar} />
-    <meta name="twitter:image" content={c.gambar} />
-  {/if}
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content={pageTitle} />
-  <meta name="twitter:description" content={metaDesc} />
-  {@html `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}<\/script>`}
+  {#if c.createdAt}<meta property="article:published_time" content={c.createdAt} />{/if}
 </svelte:head>
 
-<section class="section-md container-xl">
-  <div class="row justify-content-center">
-    <div class="col-12 col-lg-10 col-xl-9">
+<div class="page-shell container-xl curhat-post">
+  <div>
+    <Breadcrumbs {trail} />
 
-      <div class="mb-3">
-        <a href="/curhatan" class="curhat-backlink">
-          <i class="bi bi-arrow-left"></i> Balik ke Curhatan
-        </a>
+    <article class="home-collab-card curhat-detail-hero">
+      {#if c.gambar}
+        <figure class="curhat-detail-hero__media">
+          <img
+            src={imgUrl(c.gambar, 1080)}
+            srcset={imgSrcset(c.gambar, 1224)}
+            sizes="(max-width: 1320px) 100vw, 1224px"
+            alt="Gambar dari curhatan {c.curhatanDari}"
+            fetchpriority="high"
+            decoding="async"
+          />
+        </figure>
+      {/if}
+
+      <span class="curhat-detail-hero__quote" aria-hidden="true">&ldquo;</span>
+      <h1 class="curhat-detail-hero__text">{c.curhatan}</h1>
+
+      <ul class="curhat-post__facts">
+        <li><i class="bi {c.userId ? 'bi-patch-check-fill' : 'bi-incognito'}" aria-hidden="true"></i> {c.curhatanDari}</li>
+        <li><i class="bi bi-eye-fill" aria-hidden="true"></i> {c.view.toLocaleString('id-ID')} dilihat</li>
+        {#if c.createdAt}
+          <li><i class="bi bi-clock" aria-hidden="true"></i> <time datetime={c.createdAt}>{formatDate(c.createdAt)}</time></li>
+        {/if}
+      </ul>
+
+      <div class="curhat-detail-hero__actions">
+        <button type="button" class="theme-btn theme-btn--primary" aria-pressed={voted} on:click={handleUpvote}>
+          <span>{likes}</span> <i class="bi bi-heart-fill" aria-hidden="true"></i> Suka
+        </button>
+        {#key c.id}
+          <ShareSheet url={canonicalUrl} title={`Curhatan ${c.curhatanDari}`} triggerClass="theme-btn theme-btn--ghost" />
+        {/key}
+        <button type="button" class="theme-btn theme-btn--ghost" class:is-loading={downloadLoading} aria-busy={downloadLoading} on:click={handleDownload}>
+          <i class="bi bi-download" aria-hidden="true"></i> {downloadLoading ? 'Memproses...' : 'Unduh'}
+        </button>
+        <button type="button" class="theme-btn theme-btn--ghost" aria-haspopup="dialog" on:click={() => (laporOpen = true)}>
+          <i class="bi bi-flag" aria-hidden="true"></i> Lapor
+        </button>
       </div>
 
-      <article class="home-collab-card curhat-detail-hero">
-        {#if c.gambar}
-          <figure class="curhat-detail-hero__media">
-            <img src={c.gambar} loading="lazy" alt={c.curhatan.substring(0, 60)} />
-          </figure>
-        {/if}
-
-        <span class="curhat-detail-hero__quote" aria-hidden="true">&ldquo;</span>
-        <h1 class="curhat-detail-hero__text">{c.curhatan}</h1>
-
-        <div class="home-collab-card__chips mt-3">
-          {#if c.userId}
-            <span class="curhat-detail-hero__meta-chip">
-              <i class="bi bi-patch-check-fill"></i> {c.curhatanDari}
-            </span>
-          {:else}
-            <span class="curhat-detail-hero__meta-chip">
-              <i class="bi bi-incognito"></i> {c.curhatanDari}
-            </span>
-          {/if}
-          <span class="curhat-detail-hero__meta-chip">
-            <i class="bi bi-eye-fill"></i> {c.view.toLocaleString('id-ID')} dilihat
-          </span>
-          <span class="curhat-detail-hero__meta-chip">
-            <i class="bi bi-clock"></i> {formatDate(c.createdAt)}
-          </span>
-        </div>
-
-        <div class="curhat-detail-hero__actions">
-          <button class="theme-btn theme-btn--primary" class:active={voted} on:click={handleUpvote}>
-            <span>{likes}</span> <i class="bi bi-heart-fill"></i> Suka
-          </button>
-          <button class="theme-btn theme-btn--ghost" on:click={() => shareOpen = true}>
-            <i class="bi bi-share"></i> Bagikan
-          </button>
-          <button class="theme-btn theme-btn--ghost" disabled={downloadLoading} on:click={handleDownload}>
-            <i class="bi bi-download"></i> {downloadLoading ? 'Memproses...' : 'Unduh'}
-          </button>
-          <button class="theme-btn theme-btn--ghost" on:click={() => laporOpen = true}>
-            <i class="bi bi-flag"></i> Lapor
-          </button>
-        </div>
-      </article>
-
-    </div>
+      {#if actionError}<p class="curhat-post__error" role="alert">{actionError}</p>{/if}
+    </article>
   </div>
 
-  <!-- Related -->
   {#if data.related.length > 0}
-    <div class="mt-5">
-      <h2 class="h4 fw-boldest mb-3">Curhatan lain</h2>
-      <div class="row g-3 mt-1">
-        {#each data.related as item}
-          <div class="col-6 col-md-4 col-lg-3">
-            <CurhatCard {item} excerptLimit={160} />
-          </div>
+    <section class="curhat-post__more" aria-labelledby="related-heading">
+      <SectionHead title="Curhatan lain" headingId="related-heading" />
+      <div class="curhat-post__grid">
+        {#each data.related as item (item.id)}
+          <CurhatCard {item} excerptLimit={160} />
         {/each}
       </div>
-    </div>
+    </section>
   {/if}
-</section>
+</div>
 
-<!-- Share Modal -->
-{#if shareOpen}
-  <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-  <div class="modal fade show d-block" style="background: rgba(0,0,0,0.5);"
-       on:click|self={() => { shareOpen = false; copyDone = false; }}>
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content curhat-modal">
-        <div class="modal-body curhat-modal__body">
-          <div class="curhat-modal__header">
-            <div>
-              <span class="badge badge-main">Bagikan</span>
-              <h5 class="curhat-modal__title">Sebar ke mana?</h5>
-            </div>
-            <button type="button" class="btn-close" on:click={() => { shareOpen = false; copyDone = false; }}></button>
-          </div>
-          <p class="curhat-modal__description">Pilih platform favoritmu, atau salin link-nya langsung.</p>
-          <div class="curhat-share-grid">
-            <a href={waUrl} target="_blank" rel="noopener" class="curhat-share-tile curhat-share-tile--whatsapp">
-              <i class="bi bi-whatsapp"></i><span>WhatsApp</span>
-            </a>
-            <a href={twUrl} target="_blank" rel="noopener" class="curhat-share-tile curhat-share-tile--twitter">
-              <i class="bi bi-twitter-x"></i><span>Twitter</span>
-            </a>
-            <a href={fbUrl} target="_blank" rel="noopener" class="curhat-share-tile curhat-share-tile--facebook">
-              <i class="bi bi-facebook"></i><span>Facebook</span>
-            </a>
-            <button class="curhat-share-tile curhat-share-tile--copy" on:click={handleCopyLink}>
-              <i class="bi {copyDone ? 'bi-check2' : 'bi-link-45deg'}"></i>
-              <span>{copyDone ? 'Tersalin!' : 'Salin link'}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-{/if}
-
-<!-- Lapor Modal -->
 {#if laporOpen}
-  <!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-  <div class="modal fade show d-block" style="background: rgba(0,0,0,0.5);" on:click|self={closeLapor}>
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content curhat-modal">
-        <div class="modal-body curhat-modal__body">
-          <div class="curhat-modal__header">
-            <div>
-              <span class="badge badge-main">Lapor</span>
-              <h5 class="curhat-modal__title">Ada yang ganjal di curhatan ini?</h5>
-            </div>
-            <button type="button" class="btn-close" on:click={closeLapor}></button>
-          </div>
-          <p class="curhat-modal__description">Pilih satu, biar admin bisa cek.</p>
-
-          {#if laporDone}
-            <div class="text-center py-3">
-              <i class="bi bi-check-circle-fill text-success display-5 mb-2 d-block"></i>
-              <p class="fw-semibold mb-0">Laporan berhasil dikirim. Terima kasih!</p>
-            </div>
-          {:else}
-            <div class="curhat-report-list">
-              {#each laporOptions as opt}
-                <button
-                  class="curhat-report-option"
-                  class:active={laporSelected === opt.id}
-                  on:click={() => laporSelected = opt.id}
-                >
-                  <span class="curhat-report-option__icon {opt.iconClass}">
-                    <i class="bi {opt.icon}"></i>
-                  </span>
-                  <span class="curhat-report-option__content">
-                    <strong>{opt.label}</strong>
-                    <small>{opt.desc}</small>
-                  </span>
-                </button>
-              {/each}
-            </div>
-            {#if laporError}
-              <p class="curhat-modal__error mb-0" style="color:#dc2626; font-size:0.8rem; margin-top:0.5rem;">{laporError}</p>
-            {/if}
-            <div class="curhat-modal__footer">
-              <button
-                class="theme-btn theme-btn--primary"
-                disabled={!laporSelected || laporLoading}
-                on:click={handleLapor}
-              >
-                <i class="bi bi-send"></i> {laporLoading ? 'Mengirim...' : 'Kirim laporan'}
-              </button>
-            </div>
-          {/if}
-        </div>
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div class="report" on:click|self={closeLapor}>
+    <div class="report__panel" role="dialog" aria-modal="true" aria-labelledby="report-title" tabindex="-1" use:modal={closeLapor}>
+      <div class="report__head">
+        <h2 id="report-title" class="report__title">Ada yang ganjal di curhatan ini?</h2>
+        <button type="button" class="report__close" aria-label="Tutup" on:click={closeLapor}>
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
       </div>
+
+      <div role="status">
+        {#if laporDone}
+          <p class="report__done">
+            <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+            Laporan berhasil dikirim. Terima kasih!
+          </p>
+        {/if}
+      </div>
+
+      {#if laporDone}
+        <button type="button" class="theme-btn theme-btn--dark" bind:this={doneButton} on:click={closeLapor}>Tutup</button>
+      {:else}
+        <form on:submit|preventDefault={handleLapor}>
+          <fieldset class="report__options">
+            <legend>Pilih satu, biar admin bisa cek.</legend>
+            {#each laporOptions as opt (opt.id)}
+              <label class="report__option">
+                <input type="radio" name="laporan" value={opt.id} bind:group={laporSelected} />
+                <i class="bi {opt.icon}" aria-hidden="true"></i>
+                <span>
+                  <strong>{opt.label}</strong>
+                  <small>{opt.desc}</small>
+                </span>
+              </label>
+            {/each}
+          </fieldset>
+          {#if laporError}<p class="report__error" role="alert">{laporError}</p>{/if}
+          <button type="submit" class="theme-btn theme-btn--primary" class:is-loading={laporLoading} aria-busy={laporLoading}>
+            <i class="bi bi-send-fill" aria-hidden="true"></i> {laporLoading ? 'Mengirim...' : 'Kirim laporan'}
+          </button>
+        </form>
+      {/if}
     </div>
   </div>
 {/if}
+
+<style>
+  .curhat-post { --curhat-glow: color-mix(in srgb, var(--site-accent-glow, #f1ff32) 35%, transparent); }
+
+  .curhat-detail-hero { border-radius: 28px; }
+  /* Posts run to 250 characters, so the title keeps a size of its own. */
+  .curhat-detail-hero__text { margin-bottom: 1.25rem; letter-spacing: -0.03em; overflow-wrap: anywhere; text-wrap: pretty; }
+
+  .curhat-post__facts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+  .curhat-post__facts li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .curhat-post__facts i { color: var(--site-primary, #f1ff32); }
+
+  .curhat-detail-hero__actions > :global(button:focus-visible) { outline: 3px solid #ffffff; outline-offset: 2px; }
+  .curhat-post__error { margin: 0.75rem 0 0; color: #ffb4b4; font-size: 0.875rem; font-weight: 600; }
+
+  .curhat-post__more { margin-top: 3rem; }
+  .curhat-post__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; gap: 1rem; }
+
+  .report {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(2px);
+  }
+  .report__panel {
+    width: min(480px, 100%);
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 1.25rem;
+    border-radius: 18px;
+    background: var(--bs-body-bg, #ffffff);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    outline: none;
+  }
+  .report__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+  .report__title { margin: 0; padding-top: 0.55rem; font-size: 1.125rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.3; }
+  .report__close {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.06);
+    color: inherit;
+  }
+  .report__close:hover { background: rgba(0, 0, 0, 0.12); }
+
+  .report__options { display: grid; gap: 0.5rem; min-width: 0; margin: 0 0 1rem; padding: 0; border: 0; }
+  .report__options legend { float: none; margin: 0 0 0.75rem; color: #4b5563; font-size: 0.875rem; }
+  .report__option {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: border-color 160ms ease, background-color 160ms ease;
+  }
+  .report__option:hover { border-color: var(--site-dark, #111111); }
+  .report__option:has(input:checked) { border-color: var(--site-dark, #111111); background: color-mix(in srgb, var(--site-primary, #f1ff32) 18%, #ffffff); }
+  .report__option:has(input:focus-visible) { outline: 3px solid var(--site-dark, #111111); outline-offset: 2px; }
+  .report__option input { width: 18px; height: 18px; accent-color: var(--site-dark, #111111); }
+  .report__option input:focus-visible { outline: none; }
+  .report__option i { font-size: 1.125rem; }
+  .report__option strong { display: block; font-size: 0.9375rem; line-height: 1.3; }
+  .report__option small { display: block; margin-top: 0.15rem; color: #4b5563; font-size: 0.8125rem; line-height: 1.4; }
+
+  .report__error { margin: 0 0 1rem; color: #b91c1c; font-size: 0.875rem; font-weight: 600; }
+  .report__done { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 1rem; font-weight: 600; }
+  .report__done i { color: #15803d; font-size: 1.25rem; }
+  .report__panel button:focus-visible { outline: 3px solid var(--site-dark, #111111); outline-offset: 2px; }
+
+  @media (max-width: 991px) {
+    /* The post runs under the corner glow here, which is too bright for white text. */
+    .curhat-detail-hero { --site-accent-glow: var(--curhat-glow); }
+    .curhat-post__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 767px) {
+    .curhat-detail-hero__actions > :global(button) { min-height: 44px; }
+  }
+
+  @media (max-width: 575px) {
+    .curhat-detail-hero { border-radius: 20px; }
+    .report { align-items: flex-end; padding: 0; }
+    .report__panel { width: 100%; max-height: 92dvh; border-radius: 18px 18px 0 0; }
+  }
+
+  @media (max-width: 479px) {
+    .curhat-post__grid { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+  }
+</style>

@@ -41,7 +41,11 @@ export function timeAgo(d: string | null | undefined, emptyLabel = ''): string {
 
 /** `on:error` handler swapping a broken image for the placeholder. */
 export function imgFallback(e: Event) {
-  (e.target as HTMLImageElement).src = FALLBACK_IMAGE;
+  const img = e.target as HTMLImageElement;
+  // A srcset wins over src, so the broken candidate would stay.
+  img.removeAttribute('srcset');
+  // The placeholder itself failing must not start a loop.
+  if (!img.src.endsWith(FALLBACK_IMAGE)) img.src = FALLBACK_IMAGE;
 }
 
 /** Compact Indonesian count: 169.161 → "169 rb", 1.2M → "1,2 jt". */
@@ -49,4 +53,19 @@ export function compactNumber(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`;
   if (n >= 10_000) return `${Math.round(n / 1000).toLocaleString('id-ID')} rb`;
   return n.toLocaleString('id-ID');
+}
+
+/** Shortens text to `max` characters at a word boundary, for meta descriptions and previews. */
+export function clip(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  // One very long word: better a hard cut than losing most of the text.
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.–—-]+$/, '')}…`;
+}
+
+/** A tag with exactly one `#`; some names in the CMS already start with one. */
+export function tagLabel(name: string): string {
+  return `#${name.replace(/^#+\s*/, '')}`;
 }

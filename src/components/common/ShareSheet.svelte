@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { modal } from '$lib/modal';
 
   /** Page URL being shared. Absolute, so the copied link works off-site. */
   export let url: string;
@@ -10,30 +11,19 @@
 
   let open = false;
   let copied = false;
-  let dialog: HTMLDivElement | undefined;
+  let copyFailed = false;
   let copyTimer: ReturnType<typeof setTimeout>;
 
   $: encUrl = encodeURIComponent(url);
   $: encText = encodeURIComponent(`${title ? `${title} ` : ''}${url}`);
 
-  function show() {
-    open = true;
-    // Stops the page scrolling behind the dialog on mobile.
-    document.body.style.overflow = 'hidden';
-    // Wait a tick so the node exists before focusing it.
-    queueMicrotask(() => dialog?.focus());
-  }
-
   function close() {
     open = false;
-    document.body.style.overflow = '';
-  }
-
-  function onKeydown(e: KeyboardEvent) {
-    if (open && e.key === 'Escape') close();
+    copyFailed = false;
   }
 
   async function copyLink() {
+    copyFailed = false;
     try {
       await navigator.clipboard.writeText(url);
       copied = true;
@@ -41,6 +31,7 @@
       copyTimer = setTimeout(() => (copied = false), 2000);
     } catch {
       copied = false;
+      copyFailed = true;
     }
   }
 
@@ -69,69 +60,65 @@
     canNativeShare = typeof navigator.share === 'function';
   });
 
-  // The dialog can be torn down while open (navigation), which would otherwise
-  // leave the page permanently unscrollable.
-  onDestroy(() => {
-    clearTimeout(copyTimer);
-    if (typeof document !== 'undefined') document.body.style.overflow = '';
-  });
+  onDestroy(() => clearTimeout(copyTimer));
 </script>
 
-<svelte:window on:keydown={onKeydown} />
-
-<button type="button" class={triggerClass} on:click={show} aria-label={triggerLabel || "Bagikan artikel"} aria-haspopup="dialog">
-  <i class="bi bi-share-fill"></i> <span>{triggerLabel}</span>
+<button type="button" class={triggerClass} on:click={() => (open = true)} aria-label={triggerLabel || 'Bagikan artikel'} aria-haspopup="dialog">
+  <i class="bi bi-share-fill" aria-hidden="true"></i> <span>{triggerLabel}</span>
 </button>
 
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-  <div class="sheet" on:click={close}>
+  <div class="share-dialog" on:click={close}>
     <div
-      class="sheet__panel"
+      class="share-dialog__panel"
       role="dialog"
       aria-modal="true"
       aria-label="Bagikan"
       tabindex="-1"
-      bind:this={dialog}
+      use:modal={close}
       on:click|stopPropagation
     >
-      <div class="sheet__head">
-        <h2 class="sheet__title">Bagikan</h2>
-        <button type="button" class="sheet__close" on:click={close} aria-label="Tutup">
-          <i class="bi bi-x-lg"></i>
+      <div class="share-dialog__head">
+        <h2 class="share-dialog__title">Bagikan</h2>
+        <button type="button" class="share-dialog__close" on:click={close} aria-label="Tutup">
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
 
       <!-- Page-specific extras (e.g. the anime image downloads) go above the links. -->
       <slot name="extra" {close} />
 
-      <p class="sheet__label">Bagikan tautan</p>
-      <div class="sheet__links">
+      <p class="share-dialog__label">Bagikan tautan</p>
+      <div class="share-dialog__links">
         {#if canNativeShare}
-          <button type="button" class="sheet__link" on:click={nativeShare}>
-            <i class="bi bi-share-fill"></i> Lainnya
+          <button type="button" class="share-dialog__link" on:click={nativeShare}>
+            <i class="bi bi-share-fill" aria-hidden="true"></i> Lainnya
           </button>
         {/if}
-        <button type="button" class="sheet__link" on:click={copyLink}>
-          <i class="bi {copied ? 'bi-check-lg' : 'bi-link-45deg'}"></i>
-          {copied ? 'Tersalin' : 'Salin link'}
+        <button type="button" class="share-dialog__link" on:click={copyLink}>
+          <i class="bi {copied ? 'bi-check-lg' : 'bi-link-45deg'}" aria-hidden="true"></i>
+          {copied ? 'Tersalin' : 'Salin tautan'}
         </button>
-        <a class="sheet__link" href={`https://wa.me/?text=${encText}`} target="_blank" rel="noopener">
-          <i class="bi bi-whatsapp" style="color:#25d366"></i> WhatsApp
+        <a class="share-dialog__link" href={`https://wa.me/?text=${encText}`} target="_blank" rel="noopener">
+          <i class="bi bi-whatsapp" style="color:#25d366" aria-hidden="true"></i> WhatsApp
         </a>
-        <a class="sheet__link" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encUrl}`} target="_blank" rel="noopener">
-          <i class="bi bi-twitter-x"></i> X
+        <a class="share-dialog__link" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encUrl}`} target="_blank" rel="noopener">
+          <i class="bi bi-twitter-x" aria-hidden="true"></i> X
         </a>
-        <a class="sheet__link" href={`https://www.facebook.com/sharer/sharer.php?u=${encUrl}`} target="_blank" rel="noopener">
-          <i class="bi bi-facebook" style="color:#1877f2"></i> Facebook
+        <a class="share-dialog__link" href={`https://www.facebook.com/sharer/sharer.php?u=${encUrl}`} target="_blank" rel="noopener">
+          <i class="bi bi-facebook" style="color:#1877f2" aria-hidden="true"></i> Facebook
         </a>
       </div>
+      <p class={copyFailed ? 'share-dialog__status' : 'visually-hidden'} role="status">
+        {copied ? 'Tautan tersalin' : copyFailed ? 'Tautan belum tersalin. Salin alamatnya dari bilah browser.' : ''}
+      </p>
     </div>
   </div>
 {/if}
 
 <style>
-  .sheet {
+  .share-dialog {
     position: fixed;
     inset: 0;
     z-index: 1080;
@@ -143,10 +130,10 @@
     backdrop-filter: blur(2px);
   }
 
-  .sheet__panel {
+  .share-dialog__panel {
     width: min(420px, 100%);
     padding: 1.25rem;
-    border-radius: 1rem;
+    border-radius: 18px;
     background: var(--bs-body-bg, #fff);
     /*
      * Stated explicitly, not inherited.
@@ -161,57 +148,91 @@
     outline: none;
   }
 
-  .sheet__head {
+  .share-dialog__head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 1rem;
   }
 
-  .sheet__title {
+  .share-dialog__title {
     margin: 0;
     font-size: 1.05rem;
     font-weight: 800;
     letter-spacing: -0.02em;
   }
 
-  .sheet__close {
+  .share-dialog__close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2rem;
-    height: 2rem;
+    width: 44px;
+    height: 44px;
+    margin: -0.4rem -0.4rem -0.4rem 0;
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.06);
+    background: color-mix(in srgb, currentColor 8%, transparent);
     color: inherit;
   }
 
-  .sheet__close:hover {
-    background: rgba(0, 0, 0, 0.12);
+  .share-dialog__close:hover {
+    background: color-mix(in srgb, currentColor 14%, transparent);
   }
 
-  .sheet__label {
-    margin: 0 0 0.5rem;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+  /* The label and the download link are global inside the panel: a page puts
+     its own ones in the `extra` slot, where scoped rules do not reach. */
+  .share-dialog__panel :global(.share-dialog__label) {
+    margin: 0 0 0.35rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
     color: var(--bs-secondary-color, #6c757d);
   }
 
-  .sheet__links {
+  .share-dialog__panel :global(.share-dialog__download) {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+    margin-bottom: 0.75rem;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 12px;
+    color: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .share-dialog__panel :global(.share-dialog__download:hover) {
+    background: color-mix(in srgb, currentColor 6%, transparent);
+  }
+
+  .share-dialog__panel :global(.share-dialog__download small) {
+    display: block;
+    color: var(--bs-secondary-color, #6c757d);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+
+  .share-dialog__status {
+    margin: 0.5rem 0 0;
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .share-dialog__links {
     display: flex;
     flex-direction: column;
     gap: 0.15rem;
   }
 
-  .sheet__link {
+  .share-dialog__link {
     display: flex;
     align-items: center;
     gap: 0.65rem;
     width: 100%;
+    min-height: 44px;
     padding: 0.55rem 0.6rem;
     border: 0;
     border-radius: 0.5rem;
@@ -223,20 +244,20 @@
     text-decoration: none;
   }
 
-  .sheet__link:hover {
-    background: rgba(0, 0, 0, 0.05);
+  .share-dialog__link:hover {
+    background: color-mix(in srgb, currentColor 6%, transparent);
     color: inherit;
   }
 
   @media (max-width: 575.98px) {
-    .sheet {
+    .share-dialog {
       align-items: flex-end;
       padding: 0;
     }
 
-    .sheet__panel {
+    .share-dialog__panel {
       width: 100%;
-      border-radius: 1rem 1rem 0 0;
+      border-radius: 18px 18px 0 0;
     }
   }
 </style>

@@ -44,6 +44,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies, fetch, url, setH
   return {
     profile,
     interests: interests?.data ?? [],
+    // Not the same as "no interests": saving from an empty editor would erase the stored ones.
+    interestsFailed: !interests,
     availableInterests: interests?.availableInterests ?? INTEREST_OPTIONS,
     savedTotal: saved?.meta.total ?? null,
   };

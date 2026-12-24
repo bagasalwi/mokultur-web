@@ -5,6 +5,20 @@ import type { Actions, PageServerLoad } from './$types';
 
 const COOKIE = 'mokultur_token';
 
+type Failure = { status: number; error: string };
+
+/**
+ * One request to the API with the reader's session. An API that cannot be
+ * reached counts as a refusal with the same message, so the form keeps what was
+ * typed instead of turning into an error page.
+ */
+async function send(fetcher: typeof fetch, token: string, path: string, init: RequestInit, message: string): Promise<{ data: Record<string, any> } | Failure> {
+  const res = await fetcher(`${PUBLIC_API_URL}${path}`, { ...init, headers: { ...init.headers, cookie: `${COOKIE}=${token}` } }).catch(() => null);
+  const data = await res?.json().catch(() => null);
+  if (!res?.ok) return { status: res?.status ?? 503, error: data?.error ?? message };
+  return { data: data ?? {} };
+}
+
 /**
  * The dashboard layout already loads the signed-in profile from /api/auth/me
  * and guards the route, so this reuses it rather than making the same call
@@ -29,23 +43,14 @@ export const actions: Actions = {
       facebook: String(fd.get('facebook') ?? '').trim(),
     };
 
-    const token = cookies.get(COOKIE) ?? '';
-    const res = await fetch(`${PUBLIC_API_URL}/api/auth/profile`, {
+    const saved = await send(fetch, cookies.get(COOKIE) ?? '', '/api/auth/profile', {
       method: 'PATCH',
-      headers: {
-        'content-type': 'application/json',
-        cookie: `${COOKIE}=${token}`,
-      },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify(payload),
-    });
+    }, 'Profil belum tersimpan. Coba lagi.');
+    if ('error' in saved) return fail(saved.status, { section: 'profile', error: saved.error });
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      return fail(res.status, { section: 'profile', error: err.error ?? 'Gagal update profil.' });
-    }
-
-    const { user } = await res.json();
-    await setSessionCookie(cookies, user);
+    if (saved.data.user) await setSessionCookie(cookies, saved.data.user);
     return { section: 'profile', success: 'Profil tersimpan.' };
   },
 
@@ -58,36 +63,21 @@ export const actions: Actions = {
       return fail(400, { section: 'avatar', error: 'Pilih gambar dulu.' });
     }
     if (avatar.size > 4 * 1024 * 1024) {
-      return fail(400, { section: 'avatar', error: 'Ukuran maks 4MB.' });
+      return fail(400, { section: 'avatar', error: 'Ukuran gambar maksimal 4 MB.' });
     }
 
     const forward = new FormData();
     forward.set('avatar', avatar);
 
     const token = cookies.get(COOKIE) ?? '';
-    const res = await fetch(`${PUBLIC_API_URL}/api/auth/avatar`, {
-      method: 'POST',
-      headers: { cookie: `${COOKIE}=${token}` },
-      body: forward,
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      return fail(res.status, { section: 'avatar', error: err.error ?? 'Gagal upload avatar.' });
-    }
-
-    const { img } = await res.json();
+    const saved = await send(fetch, token, '/api/auth/avatar', { method: 'POST', body: forward }, 'Foto belum terunggah. Coba lagi.');
+    if ('error' in saved) return fail(saved.status, { section: 'avatar', error: saved.error });
 
     // re-fetch full user to refresh cookie payload
-    const meRes = await fetch(`${PUBLIC_API_URL}/api/auth/me`, {
-      headers: { cookie: `${COOKIE}=${token}` },
-    });
-    if (meRes.ok) {
-      const { user } = await meRes.json();
-      if (user) await setSessionCookie(cookies, user);
-    }
+    const me = await send(fetch, token, '/api/auth/me', {}, '');
+    if ('data' in me && me.data.user) await setSessionCookie(cookies, me.data.user);
 
-    return { section: 'avatar', success: 'Avatar tersimpan.', img };
+    return { section: 'avatar', success: 'Foto profil tersimpan.', img: saved.data.img };
   },
 
   password: async ({ request, cookies, fetch, locals }) => {
@@ -108,20 +98,13 @@ export const actions: Actions = {
       return fail(400, { section: 'password', error: 'Konfirmasi password tidak cocok.' });
     }
 
-    const token = cookies.get(COOKIE) ?? '';
-    const res = await fetch(`${PUBLIC_API_URL}/api/auth/change-password`, {
+    const changed = await send(fetch, cookies.get(COOKIE) ?? '', '/api/auth/change-password', {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        cookie: `${COOKIE}=${token}`,
-      },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ currentPassword, newPassword }),
-    });
+    }, 'Password belum berubah. Coba lagi.');
+    if ('error' in changed) return fail(changed.status, { section: 'password', error: changed.error });
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      return fail(res.status, { section: 'password', error: err.error ?? 'Gagal ganti password.' });
-    }
     return { section: 'password', success: 'Password berhasil diubah.' };
   },
 };

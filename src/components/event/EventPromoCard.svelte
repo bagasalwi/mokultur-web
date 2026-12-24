@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount } from 'svelte';
   import type { EventItem } from '$lib/api';
   import { countdownLabel, formatDateRange, STATUS_LABELS } from '$lib/event';
   import { imgFallback } from '$lib/format';
@@ -19,9 +19,7 @@
    */
   function start() {
     if (events.length < 2 || timer) return;
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     timer = setInterval(() => {
       activeIdx = (activeIdx + 1) % events.length;
     }, 5000);
@@ -40,24 +38,23 @@
     stop();
   }
 
-  onMount(start);
-  onDestroy(stop);
+  // The card stays mounted from one article to the next, so the list can get shorter under it.
+  $: if (activeIdx >= events.length) activeIdx = 0;
 
+  onMount(() => {
+    start();
+    return stop;
+  });
 </script>
 
 {#if events.length > 0}
-  <aside class="event-promo" aria-label="Event mendatang" on:mouseenter={stop} on:focusin={stop}>
+  <section class="event-promo" aria-labelledby="event-promo-title" on:mouseenter={stop} on:focusin={stop}>
     <div class="event-promo__inner">
-      <div class="event-promo__head">
-        <span class="badge badge-main">Jadwal Event</span>
-        <span class="event-promo__pulse" aria-hidden="true"></span>
-      </div>
-
-      <h2 class="event-promo__title">Event yang akan datang</h2>
+      <h2 class="event-promo__title" id="event-promo-title">Event yang akan datang</h2>
       <p class="event-promo__desc">Jangan sampai kelewatan acaranya.</p>
 
       <div class="event-promo__deck">
-        {#each events as event, i (event.slug)}
+        {#each events as event, i (i)}
           <a
             class="event-promo__card"
             class:is-active={i === activeIdx}
@@ -80,7 +77,7 @@
               <span class="event-promo__date">{formatDateRange(event.startDate, event.endDate)}</span>
               {#if event.location}
                 <span class="event-promo__place">
-                  <i class="bi bi-geo-alt"></i>
+                  <i class="bi bi-geo-alt" aria-hidden="true"></i>
                   {event.location}
                 </span>
               {/if}
@@ -90,15 +87,14 @@
       </div>
 
       {#if events.length > 1}
-        <div class="event-promo__dots" role="tablist" aria-label="Pilih event">
-          {#each events as event, i (event.slug)}
+        <div class="event-promo__dots" role="group" aria-label="Pilih event">
+          {#each events as event, i (i)}
             <button
               type="button"
-              role="tab"
               class="event-promo__dot"
               class:is-active={i === activeIdx}
-              aria-selected={i === activeIdx}
-              aria-label={event.name}
+              aria-current={i === activeIdx ? 'true' : undefined}
+              aria-label={`Tampilkan ${event.name}`}
               on:click={() => select(i)}
             ></button>
           {/each}
@@ -107,17 +103,17 @@
 
       <div class="event-promo__actions">
         <a href="/event" class="theme-btn theme-btn--primary event-promo__cta">
-          <i class="bi bi-calendar3"></i> Lihat jadwal
+          <i class="bi bi-calendar3" aria-hidden="true"></i> Lihat jadwal
         </a>
       </div>
     </div>
-  </aside>
+  </section>
 {/if}
 
 <style>
   .event-promo {
     margin-bottom: 1.25rem;
-    border-radius: 16px;
+    border-radius: 18px;
     overflow: hidden;
     position: relative;
     background:
@@ -143,21 +139,6 @@
     z-index: 1;
   }
 
-  .event-promo__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 0.65rem;
-  }
-
-  .event-promo__pulse {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--site-primary, #f1ff32);
-    animation: eventPromoPulse 1.8s ease-out infinite;
-  }
-
   .event-promo__title {
     font-size: 1.05rem;
     font-weight: 800;
@@ -167,7 +148,7 @@
   }
 
   .event-promo__desc {
-    font-size: 0.8rem;
+    font-size: 0.8125rem;
     line-height: 1.45;
     margin: 0 0 0.85rem;
     color: rgb(255 255 255 / 72%);
@@ -178,18 +159,14 @@
   .event-promo__deck {
     position: relative;
     min-height: 104px;
-    border-radius: 10px;
-    background: rgb(255 255 255 / 5%);
-    border: 1px solid rgb(255 255 255 / 10%);
-    overflow: hidden;
   }
 
   .event-promo__card {
     position: absolute;
     inset: 0;
     display: flex;
-    gap: 0.7rem;
-    padding: 0.65rem 0.75rem;
+    gap: 0.75rem;
+    border-radius: 8px;
     text-decoration: none;
     color: inherit;
     opacity: 0;
@@ -214,7 +191,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: rgb(255 255 255 / 35%);
+    color: rgb(255 255 255 / 72%);
     font-size: 1.4rem;
   }
 
@@ -233,7 +210,7 @@
   }
 
   .event-promo__when {
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -241,56 +218,69 @@
   }
 
   .event-promo__name {
-    font-size: 0.85rem;
+    font-size: 0.875rem;
     font-weight: 700;
     line-height: 1.3;
     color: #fff;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
 
   .event-promo__date,
   .event-promo__place {
-    font-size: 0.72rem;
-    color: rgb(255 255 255 / 66%);
+    font-size: 0.75rem;
+    color: rgb(255 255 255 / 72%);
     display: -webkit-box;
     -webkit-line-clamp: 1;
+    line-clamp: 1;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
 
   .event-promo__dots {
     display: flex;
-    gap: 0.3rem;
+    flex-wrap: wrap;
     justify-content: center;
-    margin-top: 0.65rem;
+    margin-top: 0.5rem;
   }
 
+  /* The bar is drawn inside a button big enough to hit. */
   .event-promo__dot {
-    width: 18px;
-    height: 4px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 24px;
     padding: 0;
     border: 0;
-    border-radius: 999px;
-    background: rgb(255 255 255 / 22%);
+    border-radius: 8px;
+    background: none;
     cursor: pointer;
-    transition: background 200ms ease, width 200ms ease;
   }
 
-  .event-promo__dot.is-active {
-    width: 26px;
+  .event-promo__dot::before {
+    content: '';
+    width: 18px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 42%);
+    transition: background 200ms ease;
+  }
+
+  .event-promo__dot.is-active::before {
     background: var(--site-primary, #f1ff32);
   }
 
-  .event-promo__dot:focus-visible {
-    outline: 2px solid var(--site-primary, #f1ff32);
+  .event-promo a:focus-visible,
+  .event-promo button:focus-visible {
+    outline: 3px solid #fff;
     outline-offset: 2px;
   }
 
   .event-promo__actions {
-    margin-top: 0.85rem;
+    margin-top: 0.75rem;
   }
 
   .event-promo__cta {
@@ -298,29 +288,22 @@
     justify-content: center;
   }
 
-  @keyframes eventPromoPulse {
-    0% {
-      box-shadow: 0 0 0 0 color-mix(in srgb, var(--site-primary, #f1ff32) 60%, transparent);
+  @media (max-width: 767px) {
+    .event-promo__dot {
+      width: 36px;
+      height: 44px;
     }
 
-    70% {
-      box-shadow: 0 0 0 8px transparent;
-    }
-
-    100% {
-      box-shadow: 0 0 0 0 transparent;
+    .event-promo__cta {
+      min-height: 44px;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .event-promo,
     .event-promo__card,
-    .event-promo__dot {
+    .event-promo__dot::before {
       transition: none;
-    }
-
-    .event-promo__pulse {
-      animation: none;
     }
   }
 </style>

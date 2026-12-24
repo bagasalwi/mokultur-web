@@ -5,7 +5,6 @@ import { listingPage, paginationTotal } from '$lib/pagination';
 
 export const load: PageServerLoad = async ({ params, url, setHeaders }) => {
   const page = listingPage(url);
-  setHeaders({ 'cache-control': 'public, max-age=60, stale-while-revalidate=300' });
 
   let tagRes: Awaited<ReturnType<typeof getTagArticles>>;
   let popular: Awaited<ReturnType<typeof getPopularArticles>>['data'] = [];
@@ -17,8 +16,11 @@ export const load: PageServerLoad = async ({ params, url, setHeaders }) => {
   } catch (e: any) {
     if (isHttpError(e)) throw e;
     if (e?.status === 404) error(404, 'Tag tidak ditemukan');
-    error(500, 'Server error');
+    error(503, 'Tag ini belum bisa dimuat. Coba lagi sebentar lagi.');
   }
+
+  // Set once the API has answered: before that, it would also be sent with an error page.
+  setHeaders({ 'cache-control': 'public, max-age=60, stale-while-revalidate=300' });
 
   // Merged duplicate tags and other spellings land on the one canonical tag page.
   if (tagRes.redirect) redirect(301, `/tag/${encodeURIComponent(tagRes.redirect)}${page > 1 ? `?page=${page}` : ''}`);

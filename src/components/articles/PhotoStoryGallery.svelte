@@ -85,12 +85,12 @@
 
 {#if story.photos.length}
 <div class="photo-story-shell article-detail__reader">
-<section class="photo-story" aria-labelledby="photo-story-gallery-title" aria-roledescription="carousel">
+<section class="photo-story" aria-labelledby="photo-story-gallery-title" aria-roledescription="galeri geser">
   <div class="photo-story__heading">
-    <h2 id="photo-story-gallery-title">Galeri Photo Story</h2>
+    <h2 id="photo-story-gallery-title">Galeri foto</h2>
     <span class="photo-story__count" aria-live="polite" aria-atomic="true">{#if ready}Foto {active + 1} / {story.photos.length}{:else}{story.photos.length} foto{/if}</span>
   </div>
-  <p class="photo-story__hint">Geser untuk melihat foto lainnya.</p>
+  {#if story.photos.length > 1}<p class="photo-story__hint">Geser untuk melihat foto lainnya.</p>{/if}
   <div bind:this={track} class="photo-story__track" class:is-ready={ready} on:scroll={sync} on:touchstart={(event) => { const touch = event.touches[0]; touchStart = { x: touch.clientX, y: touch.clientY }; }} on:touchend={touchend} on:touchcancel={() => { touchStart = null; }} role="group" aria-label="Foto galeri">
     {#each story.photos as photo, index (photo.galleryId)}
       {@const shortCaption = preview(photo.caption)}
@@ -118,8 +118,8 @@
   </div>
   {#if ready && story.photos.length > 1}
     <nav class="photo-story__navigation" aria-label="Navigasi galeri foto">
-      <button type="button" class="photo-story__arrow" on:click={() => select(active - 1)} on:keydown={keyboard} aria-label="Foto sebelumnya">‹ Sebelumnya</button>
-      <button type="button" class="photo-story__arrow" on:click={() => select(active + 1)} on:keydown={keyboard} aria-label="Foto berikutnya">Berikutnya ›</button>
+      <button type="button" class="theme-btn theme-btn--primary theme-btn--sm photo-story__arrow" on:click={() => select(active - 1)} on:keydown={keyboard} aria-label="Foto sebelumnya">‹ Sebelumnya</button>
+      <button type="button" class="theme-btn theme-btn--primary theme-btn--sm photo-story__arrow" on:click={() => select(active + 1)} on:keydown={keyboard} aria-label="Foto berikutnya">Berikutnya ›</button>
     </nav>
   {/if}
 </section>
@@ -131,28 +131,28 @@
   @media (min-width: 992px) {
     .photo-story-shell { max-width: 70ch; margin-inline: auto; padding-inline: clamp(1rem, 3vw, 1.75rem); font-size: 1.05rem; }
   }
-  .photo-story { min-width: 0; margin-top: 2rem; padding: 1.25rem; border-radius: 16px; color: #fff; background: radial-gradient(circle at top right, color-mix(in srgb, var(--site-accent-glow, #f1ff32) 45%, transparent), transparent 55%), linear-gradient(135deg, var(--site-dark, #0a0a0a) 0%, #101827 55%, #1f2937 100%); box-shadow: 0 10px 28px rgb(10 10 10 / 15%); }
+  .photo-story { min-width: 0; margin-top: 2rem; padding: 1.25rem; border-radius: 18px; color: #fff; background: radial-gradient(circle at top right, color-mix(in srgb, var(--site-accent-glow, #f1ff32) 45%, transparent), transparent 55%), linear-gradient(135deg, var(--site-dark, #0a0a0a) 0%, #101827 55%, #1f2937 100%); box-shadow: 0 10px 28px rgb(10 10 10 / 15%); }
   .photo-story__heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .5rem; }
   .photo-story__heading h2 { color: #fff; font-size: 1.25rem; font-weight: 800; letter-spacing: -.015em; margin: 0; }
-  .photo-story__count { flex: none; padding: .2rem .5rem; border-radius: 5px; color: var(--site-primary-contrast, #111); background: var(--site-primary, #f1ff32); font-size: .8rem; font-weight: 700; }
+  .photo-story__count { flex: none; padding: .2rem .65rem; border-radius: 999px; color: var(--site-primary-contrast, #111); background: var(--site-primary, #f1ff32); font-size: .8rem; font-weight: 700; }
   .photo-story__hint { margin: 0 0 1rem; color: #d1d5db; font-size: .85rem; }
-  .photo-story__track { position: relative; display: flex; align-items: flex-start; width: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; border: 1px solid rgb(255 255 255 / 12%); border-radius: 10px; background: rgb(255 255 255 / 5%); }
+  .photo-story__track { position: relative; display: flex; align-items: flex-start; width: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; border: 1px solid rgb(255 255 255 / 12%); border-radius: 12px; background: rgb(255 255 255 / 5%); }
   .photo-story__track.is-ready { touch-action: pan-y pinch-zoom; }
   .photo-story__track.is-ready { scrollbar-width: none; }
   .photo-story__track.is-ready::-webkit-scrollbar { display: none; }
-  .photo-story__figure { flex: 0 0 100%; min-width: 0; margin: 0; padding: .75rem; scroll-snap-align: start; scroll-margin-top: 110px; }
+  .photo-story__figure { flex: 0 0 100%; min-width: 0; margin: 0; padding: .75rem; scroll-snap-align: start; }
   .photo-story__image { position: relative; display: block; aspect-ratio: 4 / 3; background: #111; border-radius: 8px; }
   .photo-story__image img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
   .photo-story figcaption { display: flex; flex-direction: column; gap: .75rem; min-width: 0; padding-top: 1rem; color: #fff; font-size: 1rem; line-height: 1.6; }
-  .photo-story__number { color: var(--site-primary, #f1ff32); font-size: .8rem; width: fit-content; }
+  .photo-story__number { display: inline-flex; align-items: center; width: fit-content; min-height: 24px; color: var(--site-primary, #f1ff32); font-size: .8rem; }
   .photo-story__caption, .photo-story__caption-full, .photo-story__text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
   .photo-story__caption strong { font-weight: 700; }
   .photo-story__credit { color: #d1d5db; font-size: .8rem; overflow-wrap: anywhere; }
-  .photo-story__details summary { width: fit-content; min-height: 44px; padding: .65rem .7rem; color: var(--site-primary-contrast, #111); background: var(--site-primary, #f1ff32); border-radius: 5px; font-size: .85rem; font-weight: 600; cursor: pointer; }
+  .photo-story__details summary { width: fit-content; min-height: 44px; padding: .65rem .95rem; color: var(--site-primary-contrast, #111); background: var(--site-primary, #f1ff32); border-radius: 999px; font-size: .85rem; font-weight: 600; cursor: pointer; }
   .photo-story__detail-content { display: grid; gap: .75rem; padding-top: .75rem; }
   .photo-story__navigation { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .75rem; }
-  .photo-story__arrow { flex: none; min-width: 44px; height: 44px; padding: 0 .85rem; color: var(--site-primary-contrast, #111); background: var(--site-primary, #f1ff32); border: 0; border-radius: 5px; font-size: .85rem; font-weight: 700; line-height: 1; }
-  .photo-story a:focus-visible, .photo-story button:focus-visible, .photo-story summary:focus-visible { outline: 2px solid var(--site-primary, #f1ff32); outline-offset: 2px; }
+  .photo-story__arrow { flex: none; min-height: 44px; box-shadow: none; }
+  .photo-story a:focus-visible, .photo-story button:focus-visible, .photo-story summary:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   @media (max-width: 575px) {
     .photo-story { padding: 1rem; }
     .photo-story__heading { align-items: baseline; gap: .5rem; }

@@ -4,6 +4,7 @@
   import { airingDayLabel, seasonLabel } from '$lib/anime';
   import SectionHead from '$components/ui/SectionHead.svelte';
   import AiringCard from '$components/anime/AiringCard.svelte';
+  import { typeLabel } from '$components/anime/labels';
   import TastePromoCard from '$components/anime/TastePromoCard.svelte';
 
   /**
@@ -25,7 +26,7 @@
   $: hasAside = schedule.length > 0 || showQuiz;
 
   const meta = (a: AnimeCard) =>
-    [a.mediaType ? a.mediaType.toUpperCase() : null, a.numEpisodes ? `${a.numEpisodes} eps` : null].filter(Boolean).join(' · ');
+    [typeLabel(a.mediaType), a.numEpisodes ? `${a.numEpisodes} eps` : null].filter(Boolean).join(' · ');
 </script>
 
 <section class="anime-rail" aria-labelledby="home-anime-heading">
@@ -47,7 +48,7 @@
                     <img src={imgUrl(anime.image, 320)} srcset={imgSrcset(anime.image, 210)} sizes="(max-width: 991px) 38vw, 210px" alt="" loading="lazy" decoding="async" />
                   {/if}
                   {#if anime.score !== null}
-                    <span class="anime-rail__score" aria-label={`Skor MyAnimeList ${anime.score.toFixed(2)}`}>{anime.score.toFixed(2)}</span>
+                    <span class="anime-rail__score"><span class="visually-hidden">Skor MyAnimeList </span>{anime.score.toFixed(2)}</span>
                   {/if}
                 </span>
                 <span class="anime-rail__title">{anime.title}</span>
@@ -59,7 +60,7 @@
       {/if}
 
       {#if hasAside}
-        <aside class="anime-rail__aside">
+        <div class="anime-rail__aside">
           {#if schedule.length}
             <div class="anime-rail__schedule">
               <h3 class="anime-rail__aside-title">Tayang Hari Ini{dayLabel ? ` · ${dayLabel}` : ''}</h3>
@@ -74,7 +75,7 @@
           {#if showQuiz}
             <TastePromoCard compact />
           {/if}
-        </aside>
+        </div>
       {/if}
     </div>
   </div>
@@ -108,14 +109,14 @@
     color: inherit;
     text-decoration: none;
   }
-  .anime-rail__poster:focus-visible { outline: 3px solid var(--site-dark, #111); outline-offset: 3px; border-radius: 10px; }
+  .anime-rail__poster:focus-visible { outline: 3px solid var(--site-dark, #111111); outline-offset: 2px; border-radius: 12px; }
 
   .anime-rail__art {
     position: relative;
     display: block;
     aspect-ratio: 2 / 3;
     overflow: hidden;
-    border-radius: 10px;
+    border-radius: 12px;
     background: #e9ecef;
     margin-bottom: 0.25rem;
   }
@@ -131,11 +132,11 @@
     left: 0.5rem;
     bottom: 0.5rem;
     padding: 0.2rem 0.45rem;
-    border-radius: 6px;
+    border-radius: 8px;
     background: var(--site-primary, #f1ff32);
-    color: var(--site-primary-contrast, #111);
+    color: var(--site-primary-contrast, #111111);
     font-size: 0.8125rem;
-    font-weight: 900;
+    font-weight: 800;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
@@ -169,7 +170,7 @@
   .anime-rail__schedule {
     padding: 1rem 0.75rem 0.5rem;
     border: 1px solid var(--bs-border-color, #dee2e6);
-    border-radius: 14px;
+    border-radius: 18px;
     background: #fff;
   }
   .anime-rail__aside-title {

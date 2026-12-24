@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { page } from '$app/stores';
+  import { hasWebFeature } from '$lib/features';
   import { imgSrcset, imgUrl } from '$lib/img';
   import type { IgProfile, Reel } from '$lib/api';
   import { imgFallback } from '$lib/format';
 
   export let reels: Reel[] = [];
   export let profile: IgProfile | null = null;
-  export let title = 'Follow kita di Instagram';
+  export let title = 'Ikuti kita di Instagram';
 
   /** 22184 → "22,2 rb", 9155 → "9,2 rb", 309 → "309" */
   function compact(n: number): string {
@@ -21,22 +23,27 @@
 
   function firstLine(caption: string | null): string {
     if (!caption) return '';
-    return caption.split('\n')[0];
+    return caption.split('\n')[0].trim();
   }
 
-
   $: igUrl = profile ? `https://www.instagram.com/${profile.username}/` : 'https://www.instagram.com/';
+
+  // Only on a site that offers it (WEB_FEATURES).
+  $: featureOn = hasWebFeature($page.data.site?.features, 'reels');
 </script>
 
+{#if featureOn}
 {#if reels.length > 0}
-  <section class="section-md reels-section">
+  <section class="section-md reels-section" aria-labelledby="home-reels-heading">
     <div class="container-xl">
       <div class="reels-header">
         <div class="reels-header__left">
           {#if profile?.avatar}
             <img
               src={imgUrl(profile.avatar, 96)}
-              alt={profile.username}
+              alt=""
+              width="48"
+              height="48"
               class="reels-header__avatar"
               loading="lazy"
               decoding="async"
@@ -44,18 +51,18 @@
             />
           {/if}
           <div class="reels-header__meta">
-            <h3 class="reels-header__title fw-boldest mb-0">{title}</h3>
+            <h2 id="home-reels-heading" class="reels-header__title fw-boldest mb-0">{title}</h2>
             {#if profile}
               <p class="reels-header__stats mb-0">
                 <span class="reels-header__handle">
                   @{profile.username}
                   {#if profile.isVerified}
-                    <i class="bi bi-patch-check-fill" title="Terverifikasi"></i>
+                    <i class="bi bi-patch-check-fill" aria-hidden="true"></i><span class="visually-hidden">(terverifikasi)</span>
                   {/if}
                 </span>
-                <span class="reels-header__dot">&middot;</span>
+                <span class="reels-header__dot" aria-hidden="true">&middot;</span>
                 {compact(profile.followers)} pengikut
-                <span class="reels-header__dot">&middot;</span>
+                <span class="reels-header__dot" aria-hidden="true">&middot;</span>
                 {grouped(profile.totalPosts)} konten
               </p>
             {/if}
@@ -66,8 +73,9 @@
           target="_blank"
           rel="noopener noreferrer"
           class="theme-btn theme-btn--sm reels-header__follow flex-shrink-0 ms-3"
+          aria-label={profile ? `Ikuti @${profile.username} di Instagram` : 'Ikuti kami di Instagram'}
         >
-          <i class="bi bi-instagram"></i> Follow
+          <i class="bi bi-instagram" aria-hidden="true"></i> Ikuti
         </a>
       </div>
 
@@ -78,27 +86,28 @@
             target="_blank"
             rel="noopener noreferrer"
             class="reel-card"
-            aria-label={firstLine(reel.caption) || `Reel ${reel.shortcode}`}
           >
             <img
               src={imgUrl(reel.thumbnail, 320) ?? '/images/noimage.png'}
               srcset={imgSrcset(reel.thumbnail, 220)}
               sizes="(max-width: 767px) 45vw, 220px"
-              alt={firstLine(reel.caption)}
+              alt=""
               class="reel-card__img"
               loading="lazy"
               decoding="async"
               on:error={imgFallback}
             />
-            <span class="reel-card__play"><i class="bi bi-play-circle-fill"></i></span>
+            <span class="reel-card__play" aria-hidden="true"><i class="bi bi-play-circle-fill"></i></span>
             <div class="reel-card__overlay">
-              {#if reel.caption}
+              {#if firstLine(reel.caption)}
                 <p class="reel-card__caption">{firstLine(reel.caption)}</p>
+              {:else}
+                <span class="visually-hidden">Reel {reel.shortcode}</span>
               {/if}
               <span class="reel-card__stats">
-                <i class="bi bi-heart-fill"></i> {compact(reel.likeCount)}
+                <i class="bi bi-heart-fill" aria-hidden="true"></i> {compact(reel.likeCount)}<span class="visually-hidden"> suka</span>
                 {#if reel.commentCount > 0}
-                  <i class="bi bi-chat-fill ms-2"></i> {compact(reel.commentCount)}
+                  <i class="bi bi-chat-fill ms-2" aria-hidden="true"></i> {compact(reel.commentCount)}<span class="visually-hidden"> komentar</span>
                 {/if}
               </span>
             </div>
@@ -107,6 +116,7 @@
       </div>
     </div>
   </section>
+{/if}
 {/if}
 
 <style>
@@ -143,13 +153,13 @@
   }
 
   .reels-header__title {
-    font-size: 1.15rem;
+    font-size: clamp(1.15rem, 2.4vw, 1.5rem);
     line-height: 1.2;
   }
 
   .reels-header__stats {
     font-size: 0.8rem;
-    color: #6c757d;
+    color: #6b7280;
     margin-top: 2px;
   }
 
@@ -173,7 +183,7 @@
 
   .reels-grid {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.75rem;
   }
 
@@ -181,10 +191,15 @@
     position: relative;
     display: block;
     aspect-ratio: 9 / 16;
-    border-radius: 10px;
+    border-radius: 12px;
     overflow: hidden;
     background-color: #eee;
     text-decoration: none;
+  }
+
+  .reel-card:focus-visible {
+    outline: 3px solid var(--site-dark, #111111);
+    outline-offset: 2px;
   }
 
   .reel-card__img {
@@ -201,12 +216,17 @@
 
   .reel-card__play {
     position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
+    top: 0.4rem;
+    right: 0.4rem;
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: rgba(10, 10, 10, 0.6);
     color: #fff;
     font-size: 1.1rem;
     line-height: 1;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
     pointer-events: none;
   }
 
@@ -214,13 +234,13 @@
     position: absolute;
     inset: auto 0 0 0;
     padding: 1.75rem 0.6rem 0.6rem;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0));
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.88), rgba(0, 0, 0, 0.72) 60%, rgba(0, 0, 0, 0));
     color: #fff;
     pointer-events: none;
   }
 
   .reel-card__caption {
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     line-height: 1.3;
     margin: 0 0 0.25rem;
     display: -webkit-box;
@@ -231,14 +251,12 @@
   }
 
   .reel-card__stats {
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     display: inline-flex;
     align-items: center;
-    opacity: 0.9;
   }
 
   .reel-card__stats i {
-    font-size: 0.65rem;
     margin-right: 0.15rem;
   }
 
@@ -248,7 +266,9 @@
       flex-wrap: nowrap;
       overflow-x: auto;
       gap: 0.6rem;
-      padding-bottom: 0.5rem;
+      margin: -5px -5px 0;
+      padding: 5px 5px 0.5rem;
+      scroll-padding-inline: 5px;
       scroll-snap-type: x mandatory;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: none;
@@ -264,9 +284,21 @@
     }
   }
 
+  @media (max-width: 767px) {
+    .reels-header__follow {
+      min-height: 44px;
+    }
+  }
+
   @media (max-width: 575px) {
     .reel-card {
       flex-basis: 46%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reel-card__img {
+      transition: none;
     }
   }
 </style>
