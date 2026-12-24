@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Halaman ini gagal dimuat</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        display: grid;
+        min-height: 100vh;
+        margin: 0;
+        padding: 1.5rem;
+        place-items: center;
+        background: #ffffff;
+        color: #111111;
+        font: 1rem/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      main { width: min(480px, 100%); }
+      .code { margin: 0; color: #6b7280; font-size: 0.875rem; font-weight: 700; }
+      h1 { margin: 0.25rem 0 0.75rem; font-size: clamp(1.75rem, 6vw, 2.25rem); font-weight: 800; letter-spacing: -0.025em; line-height: 1.15; }
+      main > p:not(.code) { margin: 0 0 1.5rem; color: #4b5563; }
+      nav { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+      a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 1.25rem;
+        border: 1px solid #111111;
+        border-radius: 999px;
+        color: #111111;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      a:first-child { background: #111111; color: #ffffff; }
+      a:focus-visible { outline: 3px solid #111111; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="code">Kode %sveltekit.status%</p>
+      <h1>Halaman ini gagal dimuat</h1>
+      <p>Ada gangguan di server kami. Coba lagi beberapa saat lagi.</p>
+      <nav aria-label="Pilihan">
+        <a href="">Coba lagi</a>
+        <a href="/">Beranda</a>
+      </nav>
+    </main>
+  </body>
+</html>

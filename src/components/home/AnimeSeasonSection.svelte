@@ -9,15 +9,16 @@
   export let season: string | null = null;
   export let year: number | null = null;
 
-  $: heading = season && year ? `${seasonLabel(season)} ${year}` : 'Season Ini';
+  $: heading = season && year ? `${seasonLabel(season)} ${year}` : 'Musim Ini';
 </script>
 
 <!-- No container or section padding of its own: the homepage places this in a
      two-column row beside the schedule and owns the spacing for both. -->
 {#if anime.length > 0}
-  <section>
+  <section aria-labelledby="home-season-heading">
     <SectionHead
       title="Yang Terbaik Musim Ini"
+      headingId="home-season-heading"
       sub="Anime yang perdana musim ini dengan skor tertinggi di MyAnimeList."
     />
 

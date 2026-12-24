@@ -2,6 +2,7 @@
   import type { PageData } from './$types';
   import ArticleCard from '$components/articles/ArticleCard.svelte';
   import PopularTags from '$components/common/PopularTags.svelte';
+  import Seo from '$components/common/Seo.svelte';
   import Hero from '$components/hero/Hero.svelte';
   import EventSection from '$components/home/EventSection.svelte';
   import EventScheduleSection from '$components/event/EventScheduleSection.svelte';
@@ -11,7 +12,7 @@
   import TastePromoCard from '$components/anime/TastePromoCard.svelte';
   import MokuThreadsPromo from '$components/home/MokuThreadsPromo.svelte';
   import { LOUNGE_ENABLED } from '$lib/features';
-  import { absoluteUrl } from '$lib/seo';
+  import { articleItemList } from '$lib/seo';
   import SocialFollowCard from '$components/sidebar/SocialFollowCard.svelte';
   import GoogleNewsFollow from '$components/sidebar/GoogleNewsFollow.svelte';
   import NewsletterSignup from '$components/sidebar/NewsletterSignup.svelte';
@@ -83,58 +84,37 @@
 
   $: homeSchema = {
     '@context': 'https://schema.org',
-    '@type': 'ItemList',
-    name: `${siteName} - Artikel Terbaru`,
-    itemListElement: data.latest.slice(0, 10).map((a, i) => ({
-      '@type': 'ListItem',
-      position: i + 1,
-      url: absoluteUrl(`/article/${a.id}/${a.slug}`),
-      name: a.title,
-    })),
+    ...articleItemList(data.latest.slice(0, 10)),
+    name: `${siteName}: Artikel Terbaru`,
   };
 
-  // Homepage meta comes from the SEO settings group; the old hardcoded copy is
-  // the fallback for a site that has never filled those fields in.
+  // Written in the dashboard (Settings → SEO). The texts here are for a site that has not filled them in.
   $: metaTitle = data.settings?.meta_title || `${siteName} - Berita, Review & Budaya Pop Indonesia`;
   $: metaDescription =
     data.settings?.meta_description ||
-    `Berita, ulasan, dan liputan event seputar anime, manga, cosplay, game, teknologi, dan film. ${siteName} — media kultur interaktifnya Indonesia sejak 2021.`;
+    `Berita, ulasan, dan liputan event seputar anime, manga, cosplay, game, teknologi, dan film. ${siteName}, media kultur interaktif Indonesia sejak 2021.`;
   $: metaKeywords = data.settings?.meta_keywords || null;
-  $: shareImage = data.headlines[0]?.image || data.settings?.og_image || null;
+  $: leadStory = data.headlines[0];
 </script>
 
+<Seo
+  title={metaTitle}
+  withSiteName={false}
+  description={metaDescription}
+  path="/"
+  image={leadStory?.image ? { url: leadStory.image, alt: leadStory.title } : null}
+  jsonLd={[homeSchema]}
+/>
+
 <svelte:head>
-  <title>{metaTitle}</title>
-  <meta name="description" content={metaDescription} />
   {#if metaKeywords}
     <meta name="keywords" content={metaKeywords} />
   {/if}
-  <link rel="canonical" href={absoluteUrl('/')} />
-  <meta name="robots" content="index, follow" />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content={metaTitle} />
-  <meta property="og:description" content={metaDescription} />
-  <meta property="og:url" content={absoluteUrl('/')} />
-  {#if shareImage}
-    <meta property="og:image" content={shareImage} />
-  {/if}
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content={metaTitle} />
-  <meta name="twitter:description" content={metaDescription} />
-  {#if shareImage}
-    <meta name="twitter:image" content={shareImage} />
-  {/if}
-  {@html `<script type="application/ld+json">${JSON.stringify(homeSchema)}<\/script>`}
 </svelte:head>
 
 <div class="home-page">
-  <!--
-    The homepage is a feed, not a single subject, so the h1 names the publication
-    rather than any one story. Hidden visually because the logo already carries
-    this role for sighted users, but it gives crawlers and screen readers the
-    top-level heading the page was missing entirely.
-  -->
-  <h1 class="visually-hidden">{siteName} — Berita, Review &amp; Budaya Pop Indonesia: Anime, Manga, Cosplay, Game, Teknologi, dan Film</h1>
+  <!-- A feed has no single subject, so the h1 names the publication. The logo already shows that to sighted readers. -->
+  <h1 class="visually-hidden">{siteName}: Berita, Review &amp; Budaya Pop Indonesia. Anime, Manga, Cosplay, Game, Teknologi, dan Film</h1>
 
   <div class="container-xl">
     <AdBanner ad={data.adTop} adSlot="ad_0" />
@@ -274,7 +254,7 @@
         <AnimeSeasonSection anime={data.seasonAnime} season={data.animeSeason} year={data.animeSeasonYear} />
         <AiringTodaySection anime={data.airingToday} day={data.airingDay} perCard={3}>
           <a slot="action" href="/anime" class="theme-btn theme-btn--see-all theme-btn--sm flex-shrink-0">
-            Lihat Semua <i class="bi bi-arrow-right"></i>
+            Lihat Semua <i class="bi bi-arrow-right" aria-hidden="true"></i>
           </a>
         </AiringTodaySection>
 
@@ -322,27 +302,26 @@
         {/each}
       </div>
       <div class="text-center mt-4">
-        <a href="/index-article" class="theme-btn theme-btn--see-all theme-btn--solid">Lihat Semua Artikel <i class="bi bi-arrow-right"></i></a>
+        <a href="/index-article" class="theme-btn theme-btn--see-all theme-btn--solid">Lihat Semua Artikel <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
       </div>
     </section>
   {/if}
 </div>
 
 <style>
-  /* Curhatan: the same house dark panel as the sidebar contact card. */
   .curhat-band {
     display: grid;
     grid-template-columns: minmax(260px, 4fr) minmax(0, 8fr);
     gap: 1.75rem;
     align-items: center;
     padding: 1.75rem;
-    border-radius: 24px;
-    color: #fff;
+    border-radius: 18px;
+    color: #ffffff;
     background:
-      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #a51d2d) 65%, transparent), transparent 45%),
-      linear-gradient(135deg, var(--site-dark, #0a0a0a), #101827 55%, #1f2937);
+      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #f1ff32) var(--curhat-band-glow, 65%), transparent), transparent 45%),
+      linear-gradient(135deg, var(--site-dark, #111111), color-mix(in srgb, var(--site-dark, #111111) 86%, #ffffff));
   }
-  .curhat-band__intro h2 { margin: 0; color: #fff; font-size: clamp(1.5rem, 2.6vw, 2rem); font-weight: 900; letter-spacing: -0.03em; line-height: 1.1; }
+  .curhat-band__intro h2 { margin: 0; color: inherit; font-size: clamp(1.5rem, 2.6vw, 2rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
   .curhat-band__intro p { max-width: 42ch; margin: 0.6rem 0 0; color: rgba(255, 255, 255, 0.78); font-size: 0.9375rem; line-height: 1.55; }
   .curhat-band__chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1rem 0 0; padding: 0; list-style: none; }
   .curhat-band__chips li { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 30px; padding: 0 0.7rem; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.88); font-size: 0.75rem; font-weight: 700; }
@@ -351,7 +330,8 @@
   .curhat-band__wall { min-width: 0; }
   .curhat-band a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   @media (max-width: 991px) {
-    .curhat-band { grid-template-columns: minmax(0, 1fr); padding: 1.5rem 1.25rem; border-radius: 20px; }
+    /* The glow sits behind the text here, not behind the cards. */
+    .curhat-band { --curhat-band-glow: 30%; grid-template-columns: minmax(0, 1fr); padding: 1.5rem 1.25rem; }
   }
 
   /* Stacked on phones. From md the anime row lines its blocks up on a shared

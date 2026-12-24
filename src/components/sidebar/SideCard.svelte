@@ -32,7 +32,7 @@
     border-color: transparent;
     color: #fff;
     background:
-      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #a51d2d) 65%, transparent), transparent 45%),
+      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #f1ff32) 65%, transparent), transparent 45%),
       linear-gradient(135deg, var(--site-dark, #0a0a0a), #101827 55%, #1f2937);
   }
   .side-card--dark .side-card__lead { color: rgba(255, 255, 255, 0.75); }

@@ -20,4 +20,4 @@
   $: rest = title.slice(at + boxed.length).trim();
 </script>
 
-{#if themed}{#if head}{head} {/if}<mark class="channel-mark">{boxed}</mark>{#if rest} {rest}{/if}{:else}{title}{/if}
+{#if themed}{#if head}{head + ' '}{/if}<mark class="channel-mark">{boxed}</mark>{#if rest}{' ' + rest}{/if}{:else}{title}{/if}

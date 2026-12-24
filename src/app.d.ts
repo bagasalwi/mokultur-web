@@ -3,6 +3,8 @@ declare global {
   namespace App {
     interface Locals {
       user: AuthUser | null;
+      /** The menus or the site settings are missing because the API failed: keep this page out of every cache. */
+      incomplete?: boolean;
     }
     interface PageData {
       user?: AuthUser | null;

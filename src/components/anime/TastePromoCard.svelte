@@ -8,19 +8,18 @@
 
 <a class="taste-promo" class:taste-promo--compact={compact} href="/anime/selera">
   <div class="taste-promo__body">
-    <span class="badge badge-main mb-2">Kuis</span>
     <h3 class="taste-promo__title">Know Your Taste of Anime</h3>
     <p class="taste-promo__desc">
       Cari tahu selera anime kamu, lengkap dengan rekomendasi yang cocok sama seleranya.
     </p>
     <span class="taste-promo__cta">
-      Mulai kuis <i class="bi bi-arrow-right"></i>
+      Mulai kuis <i class="bi bi-arrow-right" aria-hidden="true"></i>
     </span>
 
     <!-- Says what you get out of it, which is the actual reason to start. -->
     <span class="taste-promo__hook">
-      <i class="bi bi-instagram"></i>
-      Hasilnya bisa langsung kamu share ke Story
+      <i class="bi bi-instagram" aria-hidden="true"></i>
+      Hasilnya bisa langsung kamu bagikan ke Story
     </span>
   </div>
 
@@ -38,7 +37,7 @@
     position: relative;
     display: block;
     overflow: hidden;
-    border-radius: 16px;
+    border-radius: 18px;
     padding: 1.5rem;
     text-decoration: none;
     color: #fff;
@@ -57,6 +56,11 @@
     transform: translateY(-3px);
     box-shadow: 0 16px 36px rgb(10 10 10 / 24%);
     color: #fff;
+  }
+
+  .taste-promo:focus-visible {
+    outline: 3px solid var(--site-dark, #111111);
+    outline-offset: 2px;
   }
 
   .taste-promo__body {
@@ -100,7 +104,7 @@
     margin-top: 0.85rem;
     font-size: 0.76rem;
     font-weight: 600;
-    color: rgb(255 255 255 / 66%);
+    color: rgb(255 255 255 / 75%);
   }
 
   .taste-promo__hook i {

@@ -136,6 +136,7 @@
   }
 
   $: groups = build(results, typing, recent, trending);
+  $: clearable = !typing && recent.length > 0;
   $: options = groups.flatMap((g) => g.options);
   $: if (active >= options.length) active = options.length - 1;
   $: activeId = active >= 0 ? `sp-opt-${active}` : undefined;
@@ -282,59 +283,63 @@
       />
       {#if loading}<span class="sp__spinner" aria-hidden="true"></span>{/if}
       <button type="button" class="sp__close" on:click={closeSearchPalette}>
+        <span class="visually-hidden">Tutup pencarian</span>
         <span class="sp__close-key">Esc</span><span class="sp__close-word">Batal</span>
       </button>
     </form>
 
     <p class="visually-hidden" aria-live="polite">{status}</p>
 
-    <div class="sp__body" id="sp-list" role="listbox" aria-label="Saran pencarian">
+    <div class="sp__body" class:sp__body--list={!clearable}>
       {#if failed}
         <p class="sp__note"><i class="bi bi-wifi-off" aria-hidden="true"></i> Saran tidak bisa dimuat. Tekan Enter untuk langsung mencari.</p>
       {:else if noMatches}
         <p class="sp__note">Belum ada judul, topik, atau penulis yang cocok dengan “{term}”. Coba cari lengkap, siapa tahu ada di isi artikel.</p>
       {/if}
 
-      {#each groups as group (group.id)}
-        <div class="sp__group" role="group" aria-labelledby="sp-g-{group.id}">
-          <div class="sp__group-head">
-            <span id="sp-g-{group.id}">{group.title}</span>
-            {#if group.id === 'recent'}
-              <button type="button" class="sp__clear" on:click={clearHistory}>Hapus</button>
-            {/if}
-          </div>
-          <div class:sp__chips={group.layout === 'chips'}>
-            {#each group.options as option (option.index)}
-              <a
-                id="sp-opt-{option.index}"
-                role="option"
-                aria-selected={active === option.index}
-                class="sp__opt sp__opt--{option.kind}"
-                class:is-active={active === option.index}
-                href={option.href}
-                tabindex="-1"
-                on:click={() => chosen(option)}
-                on:mousemove={() => (active = option.index)}
-              >
-                {#if option.kind === 'article'}
-                  <span class="sp__thumb" aria-hidden="true">
-                    {#if option.image}<img src={imgUrl(option.image, 160) ?? option.image} alt="" loading="lazy" decoding="async" on:error={imgFallback} />{/if}
+      <!-- Not inside the listbox: only options belong there. The recent
+           searches, which this button clears, are always the first group. -->
+      {#if clearable}
+        <button type="button" class="sp__clear" on:click={clearHistory}>Hapus<span class="visually-hidden"> pencarian terakhir</span></button>
+      {/if}
+
+      <div id="sp-list" role="listbox" aria-label="Saran pencarian">
+        {#each groups as group (group.id)}
+          <div class="sp__group" role="group" aria-labelledby="sp-g-{group.id}">
+            <div class="sp__group-head" id="sp-g-{group.id}">{group.title}</div>
+            <div class:sp__chips={group.layout === 'chips'}>
+              {#each group.options as option (option.index)}
+                <a
+                  id="sp-opt-{option.index}"
+                  role="option"
+                  aria-selected={active === option.index}
+                  class="sp__opt sp__opt--{option.kind}"
+                  class:is-active={active === option.index}
+                  href={option.href}
+                  tabindex="-1"
+                  on:click={() => chosen(option)}
+                  on:mousemove={() => (active = option.index)}
+                >
+                  {#if option.kind === 'article'}
+                    <span class="sp__thumb" aria-hidden="true">
+                      {#if option.image}<img src={imgUrl(option.image, 160) ?? option.image} alt="" loading="lazy" decoding="async" on:error={imgFallback} />{/if}
+                    </span>
+                  {:else if group.layout !== 'chips'}
+                    <span class="sp__icon" aria-hidden="true"><i class="bi {ICONS[option.kind]}"></i></span>
+                  {/if}
+                  <span class="sp__text">
+                    <span class="sp__label">
+                      {#each highlight(option.label, option.kind === 'recent' || option.kind === 'all' ? [] : words) as part, i (i)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
+                    </span>
+                    {#if option.meta}<span class="sp__meta">{option.meta}</span>{/if}
                   </span>
-                {:else if group.layout !== 'chips'}
-                  <span class="sp__icon" aria-hidden="true"><i class="bi {ICONS[option.kind]}"></i></span>
-                {/if}
-                <span class="sp__text">
-                  <span class="sp__label">
-                    {#each highlight(option.label, option.kind === 'recent' || option.kind === 'all' ? [] : words) as part}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
-                  </span>
-                  {#if option.meta}<span class="sp__meta">{option.meta}</span>{/if}
-                </span>
-                {#if option.kind === 'all'}<i class="bi bi-arrow-right sp__go" aria-hidden="true"></i>{/if}
-              </a>
-            {/each}
+                  {#if option.kind === 'all'}<i class="bi bi-arrow-right sp__go" aria-hidden="true"></i>{/if}
+                </a>
+              {/each}
+            </div>
           </div>
-        </div>
-      {/each}
+        {/each}
+      </div>
     </div>
 
     <footer class="sp__foot" aria-hidden="true">
@@ -390,7 +395,7 @@
     outline: none;
     caret-color: var(--site-dark, #111);
   }
-  .sp__bar input::placeholder { color: #8b919a; font-weight: 500; }
+  .sp__bar input::placeholder { color: #6b7280; font-weight: 500; }
   .sp__bar input::-webkit-search-cancel-button { display: none; }
   .sp__bar input::selection { background: var(--site-primary, #f1ff32); color: #111; }
 
@@ -420,7 +425,11 @@
   .sp__close:hover { border-color: var(--site-dark, #111); color: #111; }
   .sp__close-word { display: none; }
 
-  .sp__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.4rem 0.5rem 0.75rem; scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
+  .sp__body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.4rem 0.5rem 0.75rem; scrollbar-width: thin; scrollbar-color: #d1d5db transparent; }
+  /* With no button inside, the list itself scrolls: it belongs to the search field, whose arrow keys walk through it. */
+  .sp__body--list { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+  .sp__body--list > [role='listbox'] { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.4rem 0.5rem 0.75rem; scrollbar-width: thin; }
+  .sp__body--list > .sp__note { margin-inline: 1.15rem; }
 
   .sp__note { display: flex; gap: 0.5rem; margin: 0.6rem 0.65rem 0.2rem; color: #4b5563; font-size: 0.875rem; line-height: 1.5; }
 
@@ -434,7 +443,7 @@
     font-size: 0.75rem;
     font-weight: 700;
   }
-  .sp__clear { padding: 0.15rem 0.35rem; border: 0; border-radius: 6px; background: none; color: #4b5563; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
+  .sp__clear { position: absolute; top: 0.7rem; right: 0.8rem; z-index: 1; min-height: 32px; padding: 0.15rem 0.35rem; border: 0; border-radius: 6px; background: none; color: #4b5563; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
   .sp__clear:hover { color: #111; text-decoration: underline; }
 
   .sp__opt {
@@ -443,7 +452,7 @@
     gap: 0.75rem;
     min-height: 44px;
     padding: 0.4rem 0.65rem;
-    border-radius: 10px;
+    border-radius: 12px;
     color: #1a1a1a;
     text-decoration: none;
   }
@@ -500,7 +509,10 @@
     border-radius: 5px;
     background: #fff;
     color: #374151;
-    font: 700 0.6875rem/1 inherit;
+    font-family: inherit;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1;
   }
 
   .sp :is(a, button):focus-visible { outline: 3px solid var(--site-dark, #111); outline-offset: 2px; }
@@ -521,6 +533,8 @@
     .sp__close-key { display: none; }
     .sp__close-word { display: inline; }
     .sp__foot { display: none; }
+    .sp__clear { top: 0.35rem; min-height: 44px; }
+    .sp__chips .sp__opt { min-height: 44px; }
   }
 
   @media (prefers-reduced-motion: reduce) {

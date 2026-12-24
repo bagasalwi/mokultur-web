@@ -14,20 +14,20 @@ export const load: PageServerLoad = async ({ params, setHeaders, parent }) => {
     error(404, 'Anime tidak ditemukan');
   }
 
-  const res = await getAnime(malId).catch(() => null);
+  const { data: anime } = await getAnime(malId).catch((e: { status?: number }) =>
+    e?.status === 404 || e?.status === 422
+      ? error(404, 'Anime tidak ditemukan')
+      : error(503, 'Data anime belum bisa dimuat. Coba lagi sebentar lagi.'),
+  );
 
-  if (!res) {
-    error(404, 'Anime tidak ditemukan');
-  }
-
-  // Keep one canonical URL per anime — MAL titles change, and old links would
+  // Keep one canonical URL per anime: MAL titles change, and old links would
   // otherwise sit around as duplicate content.
-  const canonicalSlug = animeSlug(res.data.title);
+  const canonicalSlug = animeSlug(anime.title);
   if (params.slug !== canonicalSlug) {
     redirect(301, `/anime/${malId}/${canonicalSlug}`);
   }
 
   setHeaders({ 'cache-control': 'public, max-age=600, stale-while-revalidate=1800' });
 
-  return { anime: res.data };
+  return { anime };
 };

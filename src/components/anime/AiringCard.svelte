@@ -19,7 +19,9 @@
     {#if anime.image}
       <img src={imgUrl(anime.image, 160)} srcset={imgSrcset(anime.image, 52)} sizes="52px" alt="" loading="lazy" decoding="async" />
     {/if}
-    <span class="airing-row__time">{time ?? '--:--'}</span>
+    <span class="airing-row__time">
+      {#if time}{time}{:else}<span aria-hidden="true">--:--</span><span class="visually-hidden">Jam tayang belum ada</span>{/if}
+    </span>
   </span>
 
   <span class="airing-row__body">
@@ -36,7 +38,7 @@
     align-items: center;
     gap: 0.6rem;
     padding: 0.35rem;
-    border-radius: 0.6rem;
+    border-radius: 12px;
     text-decoration: none;
     color: inherit;
     transition: background-color 0.15s ease, color 0.15s ease;
@@ -47,14 +49,19 @@
     color: var(--site-primary, #f1ff32);
   }
 
+  .airing-row:focus-visible {
+    outline: 3px solid var(--site-dark, #111111);
+    outline-offset: 2px;
+  }
+
   .airing-row__thumb {
     position: relative;
     flex: 0 0 auto;
     width: 52px;
     height: 72px;
-    border-radius: 0.4rem;
+    border-radius: 8px;
     overflow: hidden;
-    background: #e9ecef;
+    background: var(--bs-secondary-bg, #e9ecef);
   }
 
   .airing-row__thumb img {
@@ -73,7 +80,7 @@
     padding: 0.15rem 0;
     background: rgba(0, 0, 0, 0.78);
     color: #fff;
-    font-size: 0.65rem;
+    font-size: 0.75rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     text-align: center;
@@ -103,7 +110,7 @@
   }
 
   .airing-row__english {
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 500;
     line-height: 1.3;
     color: var(--bs-secondary-color, #6c757d);
@@ -115,6 +122,6 @@
   }
 
   .airing-row:hover .airing-row__english {
-    color: rgba(241, 255, 50, 0.7);
+    color: color-mix(in srgb, var(--site-primary, #f1ff32) 75%, transparent);
   }
 </style>

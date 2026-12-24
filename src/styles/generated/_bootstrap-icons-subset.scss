@@ -3,7 +3,7 @@
   /* Preloaded from the layout, so swap rarely shows a fallback; block held the icons back ~110 ms. */
   font-display: swap;
   font-family: "bootstrap-icons";
-  src: url("/fonts/bootstrap-icons-subset.woff2?v=7bedb4eb6e") format("woff2");
+  src: url("/fonts/bootstrap-icons-subset.woff2?v=d2e619b680") format("woff2");
 }
 
 .bi::before,
@@ -100,13 +100,12 @@
 .bi-heart::before { content: "\f417"; }
 .bi-heart-fill::before { content: "\f415"; }
 .bi-hourglass-split::before { content: "\f41f"; }
-.bi-house::before { content: "\f425"; }
 .bi-image::before { content: "\f42a"; }
+.bi-images::before { content: "\f42b"; }
 .bi-incognito::before { content: "\f777"; }
 .bi-instagram::before { content: "\f437"; }
 .bi-journal::before { content: "\f446"; }
 .bi-journal-text::before { content: "\f444"; }
-.bi-key::before { content: "\f44f"; }
 .bi-lightning-charge::before { content: "\f46d"; }
 .bi-line::before { content: "\f660"; }
 .bi-link::before { content: "\f471"; }
@@ -117,6 +116,7 @@
 .bi-moon-stars::before { content: "\f496"; }
 .bi-newspaper::before { content: "\f4a3"; }
 .bi-patch-check-fill::before { content: "\f4b5"; }
+.bi-pause-fill::before { content: "\f4c3"; }
 .bi-pencil::before { content: "\f4cb"; }
 .bi-pencil-fill::before { content: "\f4c9"; }
 .bi-people::before { content: "\f4d0"; }
@@ -124,9 +124,9 @@
 .bi-person::before { content: "\f4e1"; }
 .bi-person-badge::before { content: "\f4d3"; }
 .bi-person-fill::before { content: "\f4da"; }
-.bi-person-gear::before { content: "\f8a7"; }
 .bi-pinterest::before { content: "\f663"; }
 .bi-play-circle-fill::before { content: "\f4f2"; }
+.bi-play-fill::before { content: "\f4f4"; }
 .bi-plus-lg::before { content: "\f64d"; }
 .bi-reddit::before { content: "\f650"; }
 .bi-reply::before { content: "\f520"; }

@@ -3,7 +3,8 @@
   import { invalidateAll } from '$app/navigation';
   import { imgUrl } from '$lib/img';
   import { timeAgo } from '$lib/format';
-  import { articleHref, readerRequest, type ReaderArticle, type ReaderFeed } from '$lib/reader';
+  import { ReaderError, articleHref, readerRequest, type ReaderFeed } from '$lib/reader';
+  import { buildPageTitle } from '$lib/seo';
   import ReaderItem from '$components/reader/ReaderItem.svelte';
   import type { PageData } from './$types';
 
@@ -33,7 +34,7 @@
       const seen = new Set(feed.data.map((a) => a.id));
       feed = { ...next, data: [...feed.data, ...next.data.filter((a) => !seen.has(a.id))] };
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : 'Artikel berikutnya belum dapat dimuat.';
+      error = cause instanceof ReaderError ? cause.message : 'Artikel berikutnya belum dapat dimuat. Periksa koneksimu, lalu coba lagi.';
     } finally {
       loading = false;
     }
@@ -43,11 +44,9 @@
     loading = true;
     try { await invalidateAll(); } finally { loading = false; }
   }
-
-  const thumb = (a: ReaderArticle) => imgUrl(a.image, 320) ?? a.image;
 </script>
 
-<svelte:head><title>Untuk Kamu | {data.settings?.site_name ?? 'Mokultur'}</title></svelte:head>
+<svelte:head><title>{buildPageTitle('Untuk Kamu', data.settings?.site_name ?? 'Mokultur')}</title></svelte:head>
 
 <div class="me-grid">
   <section aria-labelledby="me-feed-heading">
@@ -63,7 +62,7 @@
         <i class="bi bi-wifi-off" aria-hidden="true"></i>
         <h3>Feed belum dapat dimuat</h3>
         <p>{data.feedError}</p>
-        <button class="theme-btn theme-btn--primary theme-btn--sm" on:click={reload} disabled={loading}>Coba lagi</button>
+        <button class="theme-btn theme-btn--primary theme-btn--sm" class:is-loading={loading} on:click={reload}>{loading ? 'Memuat…' : 'Coba lagi'}</button>
       </div>
     {:else if lead}
       <div class="me-list" aria-busy={loading}>
@@ -73,7 +72,7 @@
       {#if error}<p class="reader-error" role="alert">{error}</p>{/if}
       {#if feed.meta.hasMore}
         <div class="me-pager">
-          <button class="theme-btn theme-btn--see-all theme-btn--solid" on:click={more} disabled={loading}>
+          <button class="theme-btn theme-btn--see-all theme-btn--solid" class:is-loading={loading} aria-disabled={loading} on:click={more}>
             {loading ? 'Memuat…' : 'Bacaan berikutnya'} <i class="bi bi-arrow-down" aria-hidden="true"></i>
           </button>
         </div>
@@ -95,12 +94,14 @@
         <ul class="me-mini">
           {#each data.recentlyRead as article (article.id)}
             <li><a href={articleHref(article)}>
-              {#if article.image}<img src={thumb(article)} alt="" loading="lazy" />{:else}<i class="me-mini__ph"></i>{/if}
+              {#if article.image}<img src={imgUrl(article.image, 160)} alt="" width="76" height="43" loading="lazy" decoding="async" />{:else}<i class="me-mini__ph" aria-hidden="true"></i>{/if}
               <span><strong>{article.title}</strong><small>Dibaca {timeAgo(article.reader.lastReadAt).toLowerCase()}</small></span>
             </a></li>
           {/each}
         </ul>
         <a class="me-card__more" href="/dashboard/riwayat">Lihat riwayat <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+      {:else if data.shelfFailed.history}
+        <div class="me-empty me-empty--small"><p>Riwayat belum bisa dimuat. Coba lagi sebentar lagi.</p></div>
       {:else}
         <div class="me-empty me-empty--small"><p>Artikel yang kamu buka akan muncul di sini, jadi mudah dilanjutkan.</p></div>
       {/if}
@@ -112,12 +113,14 @@
         <ul class="me-mini">
           {#each data.recentlySaved as article (article.id)}
             <li><a href={articleHref(article)}>
-              {#if article.image}<img src={thumb(article)} alt="" loading="lazy" />{:else}<i class="me-mini__ph"></i>{/if}
+              {#if article.image}<img src={imgUrl(article.image, 160)} alt="" width="76" height="43" loading="lazy" decoding="async" />{:else}<i class="me-mini__ph" aria-hidden="true"></i>{/if}
               <span><strong>{article.title}</strong><small>Disimpan {timeAgo(article.reader.bookmarkedAt).toLowerCase()}</small></span>
             </a></li>
           {/each}
         </ul>
         <a class="me-card__more" href="/dashboard/tersimpan">Semua tersimpan{data.savedTotal ? ` (${data.savedTotal})` : ''} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+      {:else if data.shelfFailed.saved}
+        <div class="me-empty me-empty--small"><p>Simpanan belum bisa dimuat. Coba lagi sebentar lagi.</p></div>
       {:else}
         <div class="me-empty me-empty--small"><p>Tekan <strong>Simpan</strong> di halaman artikel untuk membacanya nanti.</p></div>
       {/if}

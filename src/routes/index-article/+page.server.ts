@@ -32,7 +32,7 @@ export const load: PageServerLoad = async ({ url, setHeaders }) => {
   const partnerData = partnersRes.status === 'fulfilled' ? partnersRes.value : null;
   const partners = partnerData ? [...partnerData.sections].sort((a, b) => a.type - b.type).flatMap((s) => s.partners) : [];
 
-  setHeaders({ 'cache-control': 'public, max-age=60, stale-while-revalidate=300' });
+  setHeaders({ 'cache-control': articlesRes.status === 'fulfilled' ? 'public, max-age=60, stale-while-revalidate=300' : 'no-store' });
   return {
     articles,
     meta,

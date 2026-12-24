@@ -69,6 +69,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   if (event.locals.user) {
     response.headers.set('Cache-Control', 'private, no-store');
+  } else if (event.locals.incomplete) {
+    response.headers.set('Cache-Control', 'no-store');
   }
 
   // Let Google show large image previews (Discover, image results) site-wide;

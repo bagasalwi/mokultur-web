@@ -12,8 +12,8 @@ export const load: PageServerLoad = async ({ url, fetch, setHeaders }) => {
   try {
     const res = await fetch(`${INTERNAL_API_URL}/api/newsletter/${action}?token=${token}`);
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; email?: string };
-    return { action, ok: !!(res.ok && data.ok), email: data.email ?? null };
+    return { action, ok: !!(res.ok && data.ok), email: data.email ?? null, failed: res.status === 429 || res.status >= 500 };
   } catch {
-    return { action, ok: false, email: null };
+    return { action, ok: false, email: null, failed: true };
   }
 };

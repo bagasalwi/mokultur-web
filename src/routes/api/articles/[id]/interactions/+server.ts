@@ -16,6 +16,7 @@ export const GET: RequestHandler = async ({ params, cookies, fetch }) => {
     });
     return new Response(await response.text(), { status: response.status, headers: { ...headers, 'content-type': 'application/json' } });
   } catch {
-    return json({ likes: 0, comments: 0, liked: false }, { headers });
+    // Zeros with a 200 would read as "nobody liked this".
+    return json({ error: 'Belum bisa dimuat.' }, { status: 503, headers });
   }
 };

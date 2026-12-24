@@ -483,28 +483,6 @@ export function getCurhatan(id: number): Promise<{ data: CurhatanItem; related: 
   return apiFetch<{ data: CurhatanItem; related: CurhatanItem[] }>(`/api/curhatan/${id}`);
 }
 
-export async function submitCurhatan(body: FormData): Promise<{ success: boolean; data?: CurhatanItem; error?: string }> {
-  const BASE = (typeof window !== 'undefined' ? '' : (process.env.PUBLIC_API_URL ?? ''));
-  const res = await fetch(`${BASE}/api/curhatan`, { method: 'POST', body });
-  return res.json();
-}
-
-export async function upvoteCurhatan(id: number): Promise<{ success: boolean; likes: number }> {
-  const BASE = (typeof window !== 'undefined' ? '' : (process.env.PUBLIC_API_URL ?? ''));
-  const res = await fetch(`${BASE}/api/curhatan/${id}/upvote`, { method: 'POST' });
-  return res.json();
-}
-
-export async function laporCurhatan(id: number, laporan: number): Promise<{ success: boolean; message?: string; error?: string }> {
-  const BASE = (typeof window !== 'undefined' ? '' : (process.env.PUBLIC_API_URL ?? ''));
-  const res = await fetch(`${BASE}/api/curhatan/${id}/lapor`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ laporan }),
-  });
-  return res.json();
-}
-
 // ── Static Pages ──────────────────────────────────────────────────────────────
 
 export interface PageItem {

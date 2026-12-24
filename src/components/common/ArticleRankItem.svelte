@@ -99,7 +99,7 @@
     align-self: start;
     color: var(--site-dark, #0a0a0a);
     font-size: 2.25rem;
-    font-weight: 900;
+    font-weight: 800;
     line-height: 0.9;
     letter-spacing: -0.04em;
     font-variant-numeric: tabular-nums;
@@ -114,10 +114,10 @@
   }
 
   .rank__cat {
-    color: #6b7280;
-    font-size: 0.6875rem;
+    color: #4b5563;
+    font-size: 0.75rem;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
   }
 
@@ -140,7 +140,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0 0.5rem;
-    color: #6b7280;
+    color: #4b5563;
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
   }

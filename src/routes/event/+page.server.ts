@@ -23,8 +23,8 @@ export const load: PageServerLoad = async ({ setHeaders, parent }) => {
    */
   setHeaders({ 'cache-control': 'no-store' });
 
-  // Fail soft: an API hiccup should leave an empty schedule, not a 500 on a
-  // page that is also a navigation target.
+  // Fail soft: an API hiccup should leave a page that says so, not a 500 on a
+  // navigation target.
   const [upcomingRes, pastRes] = await Promise.allSettled([
     listEvents('upcoming', 50),
     listEvents('past', 12),
@@ -33,5 +33,6 @@ export const load: PageServerLoad = async ({ setHeaders, parent }) => {
   return {
     upcoming: upcomingRes.status === 'fulfilled' ? upcomingRes.value.data : [],
     past: pastRes.status === 'fulfilled' ? pastRes.value.data : [],
+    failed: upcomingRes.status === 'rejected',
   };
 };

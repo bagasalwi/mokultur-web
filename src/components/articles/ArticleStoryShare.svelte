@@ -4,7 +4,7 @@
   /** Same-origin story.png for this article. */
   export let src: string;
   export let title = '';
-  export let filename = 'mokultur-story.png';
+  export let filename = 'story.png';
   export let close: () => void = () => {};
 
   let file: File | null = null;
@@ -13,17 +13,20 @@
   let canShareFile = false;
   let sharing = false;
   let message = '';
+  let closed = false;
 
   /**
    * Fetched as soon as the sheet opens, not on tap: iOS only lets
    * `navigator.share` run inside the tap's own gesture, and a 1–2 s render
    * in between would cost that permission.
    */
-  onMount(async () => {
+  async function load() {
+    state = 'loading';
     try {
       const res = await fetch(src);
       if (!res.ok) throw new Error(String(res.status));
       const blob = await res.blob();
+      if (closed) return;
       file = new File([blob], filename, { type: 'image/png' });
       preview = URL.createObjectURL(blob);
       canShareFile = typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
@@ -31,9 +34,14 @@
     } catch {
       state = 'error';
     }
+  }
+
+  onMount(() => {
+    void load();
   });
 
   onDestroy(() => {
+    closed = true;
     if (preview) URL.revokeObjectURL(preview);
   });
 
@@ -67,14 +75,15 @@
   <div class="story__body">
     {#if state === 'error'}
       <p class="story__note" role="alert">Gambar story belum bisa dibuat. Coba lagi sebentar lagi.</p>
+      <button type="button" class="theme-btn theme-btn--see-all theme-btn--sm story__btn" on:click={load}>Coba lagi</button>
     {:else}
       {#if canShareFile}
-        <button type="button" class="story__btn story__btn--primary" on:click={share} disabled={state !== 'ready' || sharing}>
+        <button type="button" class="theme-btn theme-btn--primary theme-btn--sm story__btn" on:click={share} disabled={state !== 'ready' || sharing}>
           <i class="bi bi-instagram" aria-hidden="true"></i>
           {sharing ? 'Membuka…' : 'Bagikan ke Story'}
         </button>
       {/if}
-      <a class="story__btn" class:story__btn--primary={!canShareFile} href={src} download={filename} aria-disabled={state !== 'ready'} on:click={close}>
+      <a class="theme-btn {canShareFile ? 'theme-btn--see-all' : 'theme-btn--primary'} theme-btn--sm story__btn" href={src} download={filename} aria-disabled={state !== 'ready'} on:click={close}>
         <i class="bi bi-download" aria-hidden="true"></i>
         {state === 'loading' ? 'Menyiapkan gambar…' : 'Unduh gambar'}
       </a>
@@ -88,10 +97,8 @@
   /* Lives in the sheet's slot, so ShareSheet's scoped rules do not reach it. */
   .story__label {
     margin: 0 0 0.5rem;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-size: 0.8125rem;
+    font-weight: 600;
     color: var(--bs-secondary-color, #6c757d);
   }
 
@@ -100,9 +107,8 @@
     gap: 0.9rem;
     align-items: stretch;
     margin-bottom: 1.15rem;
-    padding: 0.75rem;
-    border: 1px solid var(--bs-border-color, #dee2e6);
-    border-radius: 0.9rem;
+    padding-bottom: 1.15rem;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
   }
 
   .story__preview {
@@ -111,9 +117,9 @@
     display: grid;
     place-items: center;
     overflow: hidden;
-    border-radius: 0.6rem;
+    border-radius: 8px;
     background: #f0f0f0;
-    color: #9ca3af;
+    color: #6b7280;
   }
 
   .story__preview img {
@@ -137,31 +143,8 @@
     flex: 1;
   }
 
-  .story__btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    min-height: 44px;
-    padding: 0.55rem 0.9rem;
-    border: 1px solid var(--bs-border-color, #dee2e6);
-    border-radius: 999px;
-    background: #fff;
-    color: var(--site-dark, #111);
-    font-size: 0.875rem;
-    font-weight: 700;
-    text-decoration: none;
-    transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background 160ms ease;
-  }
-
-  .story__btn--primary {
-    border-color: transparent;
-    background: var(--site-primary, #f1ff32);
-    color: var(--site-primary-contrast, #111);
-  }
-
-  .story__btn:active { transform: scale(0.97); }
-  .story__btn:focus-visible { outline: 3px solid var(--site-dark, #111); outline-offset: 2px; }
+  .story__btn { min-height: 44px; box-shadow: none; }
+  .story__btn:focus-visible { outline: 3px solid var(--site-dark, #111111); outline-offset: 2px; }
   .story__btn:disabled,
   .story__btn[aria-disabled='true'] { opacity: 0.6; pointer-events: none; }
 

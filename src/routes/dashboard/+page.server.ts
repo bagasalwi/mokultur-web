@@ -22,5 +22,6 @@ export const load: PageServerLoad = async ({ cookies, fetch }) => {
     feedError: feed.error,
     recentlyRead: history?.data.slice(0, 4) ?? [],
     recentlySaved: saved?.data.slice(0, 4) ?? [],
+    shelfFailed: { history: !history, saved: !saved },
   };
 };

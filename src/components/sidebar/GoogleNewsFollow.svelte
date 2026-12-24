@@ -51,7 +51,7 @@
   .gnews-btn:hover { background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #111); }
   .gnews-btn:focus-visible { outline: 3px solid var(--site-dark, #111); outline-offset: 2px; }
   .gnews-btn__ext { font-size: 0.75rem; opacity: 0.7; }
-  .gnews-btn--sm { flex: none; min-height: 38px; padding: 0 1rem; font-size: 0.8125rem; }
+  .gnews-btn--sm { flex: none; min-height: 36px; padding: 0 1rem; font-size: 0.8125rem; }
 
   .gnews-inline {
     display: flex;
@@ -60,12 +60,13 @@
     margin: 2rem 0 0;
     padding: 0.85rem 1rem;
     border: 1px solid #ececec;
-    border-radius: 16px;
+    border-radius: 18px;
     background: #fff;
   }
   .gnews-inline__icon { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 12px; background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #111); font-size: 1.05rem; }
   .gnews-inline p { flex: 1; min-width: 0; margin: 0; color: #374151; font-size: 0.875rem; line-height: 1.5; }
   .gnews-inline strong { color: #111; }
+  @media (max-width: 767px) { .gnews-btn--sm { min-height: 44px; } }
   @media (max-width: 575px) {
     .gnews-inline { flex-wrap: wrap; }
     .gnews-inline p { flex-basis: calc(100% - 56px); }

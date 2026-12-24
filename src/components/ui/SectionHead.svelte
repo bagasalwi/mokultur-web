@@ -30,7 +30,7 @@
     align-self: start;
     margin-bottom: 1rem;
     padding-left: 0.75rem;
-    border-left: 4px solid var(--site-primary, #55ad9b);
+    border-left: 4px solid var(--site-primary, #f1ff32);
   }
 
   .section-head--split {

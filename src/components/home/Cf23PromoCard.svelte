@@ -136,7 +136,7 @@
     border: 2px solid #ffece8;
     border-radius: 999px;
     background: #531f12;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.02em;
   }

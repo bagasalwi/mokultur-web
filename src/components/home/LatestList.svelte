@@ -19,6 +19,8 @@
    * sidebar stacks below and the extra rows would only lengthen the page.
    */
   export let desktopOnlyFrom: number | null = null;
+  /** h2 where the block sits straight under the page's h1; h3 under a section heading. */
+  export let heading: 'h2' | 'h3' = 'h3';
 
   const href = (a: ArticleListItem) => `/article/${a.id}/${a.slug}`;
 </script>
@@ -31,11 +33,11 @@
           <img src={imgUrl(a.image, 480) ?? '/images/noimage.png'} srcset={imgSrcset(a.image, 240)} sizes="(max-width: 575px) 112px, 240px" alt="" loading="lazy" decoding="async" on:error={imgFallback} />
         </span>
         <span class="latest-row__body">
-          <h3 class="latest-row__title">{a.title}</h3>
+          <svelte:element this={heading} class="latest-row__title">{a.title}</svelte:element>
           {#if a.description}<span class="latest-row__desc">{a.description}</span>{/if}
           <span class="latest-row__meta">
             {#if showCategory && a.category}<span class="latest-row__cat">{a.category.name}</span>{/if}
-            <time datetime={a.publishDate ?? ''}>{timeAgo(a.publishDate)}</time>
+            <time datetime={a.publishDate ?? undefined}>{timeAgo(a.publishDate)}</time>
             {#if a.format === 'photo-story'}<span>Photo Story · {a.photoCount ?? 0} foto</span>{/if}
             {#if showAuthor && a.author?.name}<span class="latest-row__author">{a.author.name}</span>{/if}
           </span>
@@ -64,7 +66,7 @@
     flex: 0 0 240px;
     aspect-ratio: 16 / 9;
     overflow: hidden;
-    border-radius: 10px;
+    border-radius: 8px;
     background: #f0f0f0;
   }
   .latest-row__thumb img {
@@ -116,7 +118,7 @@
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     padding: 0.125rem 0.4rem;
     border-radius: 4px;
     background: var(--site-primary, #f1ff32);
@@ -124,7 +126,7 @@
   }
   .latest-row__author::before { content: 'oleh '; }
 
-  .latest-row:focus-visible { outline: 3px solid var(--site-dark, #111); outline-offset: 4px; border-radius: 10px; }
+  .latest-row:focus-visible { outline: 3px solid var(--site-dark, #111); outline-offset: 4px; border-radius: 8px; }
 
   @media (hover: hover) {
     .latest-row:hover .latest-row__title { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; text-decoration-color: var(--site-primary, #f1ff32); }

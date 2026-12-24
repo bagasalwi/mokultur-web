@@ -81,7 +81,10 @@ Semua token diawali `--so-`. Nilai merek tetap bisa diubah dari dashboard:
 html[data-theme='seputarotaku'] {
   /* Warna */
   --so-red:        var(--site-primary, #c01c28);
-  --so-red-deep:   #8e1420;      /* hover, teks merah kecil di atas putih */
+  --so-red-deep:   #8e1420;      /* hover, latar di bawah teks putih */
+  --so-red-text:   var(--so-red-deep); /* pesan galat, teks merah panjang */
+  --so-red-light:  #ff6b73;      /* merah di atas bidang hitam atau kertas gelap */
+  --so-red-accent: var(--so-red);/* teks merah kecil, ikon, ring fokus */
   --so-red-tint:   #fdeceb;      /* latar sorotan, selection */
   --so-ink:        var(--site-dark, #121417);
   --so-ink-2:      #2a2f36;      /* hover di atas tinta */
@@ -214,6 +217,10 @@ Token gelap: paper `#15181c`, ground `#1e2228`, text `#eef0f3`, muted
 `#a3abb6`, rule `#2b3039`, line `#3b414b`, black `#070808`; `--so-ink`
 berbalik menjadi `#eef0f3` dan teks di atasnya memakai `--so-ink-contrast`
 (`#0b0c0e`), bukan putih literal. Panel `.glow` tetap hitam di kedua mode.
+Merah merek hanya 2,9:1 di dasar gelap, jadi teks kecil, ikon, dan ring fokus
+memakai `--so-red-accent`: merah merek di kertas putih, `--so-red-light` di
+kertas gelap dan di panel yang hitam di kedua mode. Latar, garis, dan garis
+bawah tetap `--so-red`.
 Komponen yang mengecat putih sendiri di `<style>`-nya (kategori, pencarian,
 palet, modal login, NewsroomBlock) ditimpa ke token di blok "Surfaces".
 
@@ -239,7 +246,7 @@ mematikan `background-size` transition dan NavProgress hanya muncul/hilang.
 ### Permukaan browser
 ```css
 ::selection { background: var(--so-red-tint); color: var(--so-ink); }
-:focus-visible { outline: 2px solid var(--so-red); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--so-red-accent); outline-offset: 2px; }
 input, textarea { caret-color: var(--so-red); accent-color: var(--so-red); }
 * { scrollbar-width: thin; scrollbar-color: #b9c0ca var(--so-ground); }
 a { text-underline-offset: 0.15em; text-decoration-thickness: 1.5px; }

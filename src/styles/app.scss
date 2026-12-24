@@ -7,7 +7,8 @@
 // 2. Bootstrap 5.3: only the components the site renders. Left out because
 //    nothing in the web app, the API's HTML or stored articles/pages uses them:
 //    accordion, button-group, list-group, toasts, tooltip, popover, spinners,
-//    offcanvas. Re-add a line here before using one.
+//    offcanvas, modal (dialogs use lib/modal.ts). Re-add a line here before
+//    using one.
 @import 'bootstrap/scss/functions';
 @import 'bootstrap/scss/variables';
 @import 'bootstrap/scss/variables-dark';
@@ -34,7 +35,6 @@
 @import 'bootstrap/scss/alert';
 @import 'bootstrap/scss/progress';
 @import 'bootstrap/scss/close';
-@import 'bootstrap/scss/modal';
 @import 'bootstrap/scss/carousel';
 @import 'bootstrap/scss/placeholders';
 @import 'bootstrap/scss/helpers';
@@ -47,6 +47,7 @@
 @import 'custom';
 @import 'reader';
 @import 'me';
+@import 'page';
 
 // 5. Per-site themes. Every rule is scoped to html[data-theme='…'], which
 //    hooks.server.ts sets from SITE_THEME; without it nothing here matches.

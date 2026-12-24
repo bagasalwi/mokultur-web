@@ -5,7 +5,7 @@ import { error, isHttpError, isRedirect, redirect } from '@sveltejs/kit';
 
 export const load: PageServerLoad = async ({ params, setHeaders }) => {
   const id = Number(params.id);
-  if (!Number.isFinite(id) || id <= 0) throw error(404, 'Not found');
+  if (!Number.isFinite(id) || id <= 0) throw error(404, 'Curhatan tidak ditemukan');
 
   try {
     const res = await getCurhatan(id);
@@ -23,6 +23,6 @@ export const load: PageServerLoad = async ({ params, setHeaders }) => {
     // Deleted or hidden by moderation: gone for good, so Google drops it sooner.
     if (e?.status === 410) throw error(410, 'Curhatan ini sudah dihapus');
     if (e?.status === 404) throw error(404, 'Curhatan tidak ditemukan');
-    throw error(500, 'Server error');
+    throw error(503, 'Curhatan ini belum bisa dimuat. Coba lagi sebentar lagi.');
   }
 };

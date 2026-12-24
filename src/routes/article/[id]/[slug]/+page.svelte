@@ -1,6 +1,7 @@
 <script lang="ts">
+  import type { SubmitFunction } from "@sveltejs/kit";
   import type { PageData } from "./$types";
-  import ArticleCard from "$components/articles/ArticleCard.svelte";
+  import Seo from "$components/common/Seo.svelte";
   import PopularTags from "$components/common/PopularTags.svelte";
   import SocialFollowCard from "$components/sidebar/SocialFollowCard.svelte";
   import GoogleNewsFollow from "$components/sidebar/GoogleNewsFollow.svelte";
@@ -12,11 +13,14 @@
   import ArticleRankItem from "$components/common/ArticleRankItem.svelte";
   import SideCard from "$components/sidebar/SideCard.svelte";
   import ShareSheet from "$components/common/ShareSheet.svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { PUBLIC_API_URL } from "$env/static/public";
   import { enhance } from "$app/forms";
   import { page } from "$app/stores";
   import { imgSrcset, imgUrl } from '$lib/img';
+  import { tagLabel } from '$lib/format';
+  import { modal } from '$lib/modal';
+  import { buildPageTitle } from '$lib/seo';
   import PhotoStoryHeader from '$components/articles/PhotoStoryHeader.svelte';
   import PhotoStoryGallery from '$components/articles/PhotoStoryGallery.svelte';
   import PhotoStoryViewer from '$components/articles/PhotoStoryViewer.svelte';
@@ -24,7 +28,6 @@
   import ReadingHistory from '$components/reader/ReadingHistory.svelte';
   import ArticleStoryShare from '$components/articles/ArticleStoryShare.svelte';
   import { openAuth } from '$lib/stores/auth-modal';
-  import { tick } from 'svelte';
 
   export let data: PageData;
 
@@ -32,6 +35,19 @@
   $: seo = data.seo;
   $: siteName = data.settings?.site_name ?? "Mokultur";
   $: detailStyle = data.settings?.article_detail_style ?? "classic";
+  $: path = `/article/${a.id}/${a.slug}`;
+  $: trail = [
+    ...(a.category ? [{ name: a.category.name, path: `/category/${a.category.slug}` }] : []),
+    { name: a.title, path },
+  ];
+  // The API sends a breadcrumb of its own. The page's trail replaces it, so both say the same.
+  $: schemas = data.jsonLd.filter((block: any) => block?.["@type"] !== "BreadcrumbList");
+  $: tags = (a.tags ?? []).filter((tag, i, all) => all.findIndex((other) => other.slug === tag.slug) === i);
+  // Headings such as "1. Petualangan Seru" bring their own number to the contents list.
+  $: tocNumbered = (a.toc ?? []).some((item) => /^\d{1,2}[.)]\s/.test(item.title));
+  // From two photos on, a photo story fills the hero itself.
+  $: photoHero = (a.photoStory?.photos.length ?? 0) >= 2;
+  $: brandSlug = siteName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   // A poster or book cover as the cover image: shown whole inside a landscape
   // frame over a blurred copy of itself, instead of a card taller than the hero.
   $: heroPortrait = Boolean(a?.imageWidth && a?.imageHeight && a.imageHeight > a.imageWidth * 1.05);
@@ -41,10 +57,22 @@
   let liked = false;
   let likeCount = 0;
   let likeLoading = false;
+  let likeError = "";
 
   // Comments
   let comments: any[] = [];
   let commentBody = "";
+  let commentsState: "loading" | "ready" | "failed" = "loading";
+  let commentTotal = 0;
+  let commentPart = 1;
+  let moreState: "idle" | "loading" | "failed" = "idle";
+  let commentSending = false;
+  let commentError = "";
+  $: composerError = commentError || $page.form?.error || "";
+
+  // Gallery inside the story
+  let gallery: { src: string; caption: string }[] = [];
+  let galleryIndex = 0;
   let storyViewer: PhotoStoryViewer;
 
   /*
@@ -61,19 +89,42 @@
     void fetch(url, { method: 'POST', keepalive: true, mode: 'no-cors' }).catch(() => {});
   }
 
+  const commentsUrl = (id: number, part: number) => `${PUBLIC_API_URL}/api/articles/${id}/comments?perPage=50&page=${part}`;
+
   // Likes go through the same-origin proxy so the reader's login cookie counts.
   let engagement: AbortController | null = null;
   async function loadEngagement(id: number) {
     engagement?.abort();
     const controller = (engagement = new AbortController());
+    commentsState = "loading";
     const [interactions, list] = await Promise.all([
       fetch(`/api/articles/${id}/interactions`, { signal: controller.signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      fetch(`${PUBLIC_API_URL}/api/articles/${id}/comments`, { signal: controller.signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(commentsUrl(id, 1), { signal: controller.signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
     if (controller.signal.aborted) return;
-    likeCount = Number(interactions?.likes ?? 0);
-    liked = Boolean(interactions?.liked);
+    if (interactions) {
+      likeCount = Number(interactions.likes ?? 0);
+      liked = Boolean(interactions.liked);
+    }
     comments = list?.data ?? [];
+    commentTotal = Number(list?.meta?.total ?? comments.length);
+    commentPart = 1;
+    commentsState = list ? "ready" : "failed";
+  }
+
+  async function loadMoreComments() {
+    if (moreState === "loading") return;
+    const { id } = a;
+    moreState = "loading";
+    const list = await fetch(commentsUrl(id, commentPart + 1)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (a.id !== id) return;
+    moreState = list ? "idle" : "failed";
+    if (!list) return;
+    commentPart += 1;
+    // A comment sent meanwhile shifts the pages, so the same one can come back.
+    const known = new Set(comments.map((comment) => comment.id));
+    comments = [...comments, ...list.data.filter((comment: any) => !known.has(comment.id))];
+    commentTotal = list.data.length ? Number(list.meta?.total ?? commentTotal) : comments.length;
   }
 
   // The component is reused when navigating from one article to another, so key on the id, not on mount.
@@ -83,17 +134,29 @@
     engagedId = a.id;
     liked = false;
     likeCount = 0;
+    likeError = "";
     comments = [];
+    commentTotal = 0;
+    moreState = "idle";
+    commentBody = "";
+    commentError = "";
+    gallery = [];
     countView(a.id);
     void loadEngagement(a.id);
-    void processEmbeds();
+    void prepareBody();
+  }
+
+  // The story arrives as HTML, so its galleries and embeds are set up after each render.
+  async function prepareBody() {
+    await tick();
+    document.querySelectorAll<HTMLElement>(".bodyArticle .fb-gallery-item").forEach((item) => labelPhoto(item));
+    processEmbeds();
   }
 
   // Instagram's embed.js is loaded once, and only when the story has an embed.
   // A <script> inside {@html} never runs after client-side navigation, so the
   // shortcode no longer ships one; process() renders new blockquotes each time.
-  async function processEmbeds() {
-    await tick();
+  function processEmbeds() {
     if (!document.querySelector('.bodyArticle .instagram-media')) return;
     const w = window as typeof window & { instgrm?: { Embeds: { process(): void } } };
     if (w.instgrm) return w.instgrm.Embeds.process();
@@ -108,122 +171,117 @@
 
   onMount(() => {
     mounted = true;
-
-    if (typeof window !== "undefined") {
-      document.querySelectorAll(".carousel").forEach((el) => {
-        // @ts-ignore
-        if (window.bootstrap?.Carousel) new window.bootstrap.Carousel(el);
-      });
-    }
-
-    // Gallery lightbox
-    const lb = document.createElement('div');
-    lb.className = 'fb-lightbox';
-    lb.innerHTML = `
-      <button class="fb-lightbox-close" aria-label="Tutup">&times;</button>
-      <div class="fb-lightbox-img-wrap">
-        <button class="fb-lightbox-nav fb-lightbox-prev" aria-label="Sebelumnya"><i class="bi bi-chevron-left"></i></button>
-        <img src="" alt="" />
-        <button class="fb-lightbox-nav fb-lightbox-next" aria-label="Berikutnya"><i class="bi bi-chevron-right"></i></button>
-      </div>
-      <div class="fb-lightbox-footer">
-        <div class="fb-lightbox-caption"></div>
-        <div class="fb-lightbox-counter"></div>
-      </div>
-    `;
-    document.body.appendChild(lb);
-
-    const lbImg = lb.querySelector('img') as HTMLImageElement;
-    const lbCaption = lb.querySelector('.fb-lightbox-caption') as HTMLElement;
-    const lbCounter = lb.querySelector('.fb-lightbox-counter') as HTMLElement;
-    const lbClose = lb.querySelector('.fb-lightbox-close') as HTMLElement;
-    const lbPrev = lb.querySelector('.fb-lightbox-prev') as HTMLElement;
-    const lbNext = lb.querySelector('.fb-lightbox-next') as HTMLElement;
-
-    let lbImages: { src: string; caption: string }[] = [];
-    let lbIndex = 0;
-
-    function showImage(idx: number) {
-      lbIndex = (idx + lbImages.length) % lbImages.length;
-      const img = lbImages[lbIndex]!;
-      lbImg.src = img.src;
-      lbImg.alt = img.caption;
-      lbCaption.textContent = img.caption;
-      lbCounter.textContent = `${lbIndex + 1} / ${lbImages.length}`;
-      lbPrev.style.display = lbImages.length <= 1 ? 'none' : '';
-      lbNext.style.display = lbImages.length <= 1 ? 'none' : '';
-    }
-
-    function openLightbox(galleryEl: HTMLElement, idx: number) {
-      try { lbImages = JSON.parse(galleryEl.getAttribute('data-images') ?? '[]'); } catch { lbImages = []; }
-      if (!lbImages.length) return;
-      showImage(idx);
-      lb.classList.add('active');
-      document.body.style.overflow = 'hidden';
-    }
-
-    function closeLightbox() {
-      lb.classList.remove('active');
-      document.body.style.overflow = '';
-      lbImg.src = '';
-    }
-
-    const articleBody = document.querySelector('.bodyArticle');
-    function onGalleryClick(e: Event) {
-      const item = (e.target as Element).closest('.fb-gallery-item');
-      if (!item) return;
-      const galleryEl = item.closest('.fb-gallery') as HTMLElement;
-      if (!galleryEl) return;
-      openLightbox(galleryEl, parseInt(item.getAttribute('data-index') ?? '0', 10));
-    }
-    articleBody?.addEventListener('click', onGalleryClick);
-
-    lbClose.addEventListener('click', closeLightbox);
-    lbPrev.addEventListener('click', () => showImage(lbIndex - 1));
-    lbNext.addEventListener('click', () => showImage(lbIndex + 1));
-    lb.addEventListener('click', (e) => { if (e.target === lb) closeLightbox(); });
-
-    function onKeydown(e: KeyboardEvent) {
-      if (!lb.classList.contains('active')) return;
-      if (e.key === 'Escape') closeLightbox();
-      if (e.key === 'ArrowLeft') showImage(lbIndex - 1);
-      if (e.key === 'ArrowRight') showImage(lbIndex + 1);
-    }
-    window.addEventListener('keydown', onKeydown);
-
-    return () => {
-      engagement?.abort();
-      articleBody?.removeEventListener('click', onGalleryClick);
-      window.removeEventListener('keydown', onKeydown);
-      lb.remove();
-      document.body.style.overflow = '';
-    };
+    return () => engagement?.abort();
   });
 
+  // The gallery shortcode prints plain tiles with the full list in data-images; role, name and keys are added here.
+  function galleryPhotos(item: Element): typeof gallery {
+    try {
+      const photos = JSON.parse(item.closest(".fb-gallery")?.getAttribute("data-images") ?? "[]");
+      return Array.isArray(photos) ? photos : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function labelPhoto(item: HTMLElement) {
+    const photos = galleryPhotos(item);
+    if (!photos.length) return;
+    const index = Number(item.dataset.index ?? 0);
+    const caption = photos[index]?.caption;
+    item.tabIndex = 0;
+    item.setAttribute("role", "button");
+    item.setAttribute("aria-label", `Perbesar foto ${index + 1} dari ${photos.length}${caption ? `: ${caption}` : ""}`);
+  }
+
+  function openPhoto(event: Event) {
+    const item = (event.target as Element).closest<HTMLElement>(".fb-gallery-item");
+    const photos = item ? galleryPhotos(item) : [];
+    if (!item || !photos.length) return;
+    event.preventDefault();
+    galleryIndex = Math.min(photos.length - 1, Math.max(0, Number(item.dataset.index ?? 0) || 0));
+    gallery = photos;
+  }
+
+  function galleryOpener(node: HTMLElement) {
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key === "Enter" || event.key === " ") openPhoto(event);
+    };
+    node.addEventListener("click", openPhoto);
+    node.addEventListener("keydown", onKeydown);
+    return {
+      destroy() {
+        node.removeEventListener("click", openPhoto);
+        node.removeEventListener("keydown", onKeydown);
+      },
+    };
+  }
+
+  function closePhoto() {
+    gallery = [];
+  }
+
+  function onBackdropClick(event: MouseEvent) {
+    if (!(event.target as Element).closest("img, button, .fb-lightbox-footer")) closePhoto();
+  }
+
+  function showPhoto(index: number) {
+    galleryIndex = (index + gallery.length) % gallery.length;
+  }
+
+  function onPhotoKeydown(event: KeyboardEvent) {
+    if (event.key === "ArrowLeft") showPhoto(galleryIndex - 1);
+    if (event.key === "ArrowRight") showPhoto(galleryIndex + 1);
+  }
+
+  function setLiked(next: boolean) {
+    if (next !== liked) likeCount = Math.max(0, likeCount + (next ? 1 : -1));
+    liked = next;
+  }
+
+  /** The heart changes at once; the API's answer confirms it or puts it back. */
   async function toggleLike() {
     if (likeLoading) return;
     if (!data.user) {
       openAuth('login');
       return;
     }
+    const { id } = a;
+    const before = liked;
     likeLoading = true;
-    try {
-      const res = await fetch(`/api/articles/${a.id}/like`, { method: "POST" });
-      if (res.status === 401) {
-        openAuth('login');
+    likeError = "";
+    setLiked(!before);
+    const res = await fetch(`/api/articles/${id}/like`, { method: "POST" }).catch(() => null);
+    const saved = res?.ok ? await res.json().catch(() => null) : null;
+    likeLoading = false;
+    // The reader may have moved on to another article meanwhile.
+    if (a.id !== id) return;
+    setLiked(saved ? Boolean(saved.liked) : before);
+    if (saved) return;
+    if (res?.status === 401) openAuth('login');
+    else likeError = "Suka belum tersimpan. Coba lagi sebentar lagi.";
+  }
+
+  const sendComment: SubmitFunction = ({ formElement, cancel }) => {
+    if (commentSending) return cancel();
+    commentSending = true;
+    commentError = "";
+    return async ({ result, update }) => {
+      commentSending = false;
+      // The error page would take the reader's text with it.
+      if (result.type === "error") {
+        commentError = "Komentar belum terkirim. Periksa koneksi, lalu coba lagi.";
         return;
       }
-      if (res.ok) {
-        const d = await res.json();
-        const next = Boolean(d.liked);
-        if (next !== liked) likeCount = Math.max(0, likeCount + (next ? 1 : -1));
-        liked = next;
+      if (result.type === "success" && result.data?.data) {
+        comments = [result.data.data, ...comments];
+        commentTotal += 1;
+        formElement.reset();
+        commentBody = "";
       }
-    } catch {
-    } finally {
-      likeLoading = false;
-    }
-  }
+      await update({ reset: false });
+    };
+  };
 
   // Dates are stored in UTC; readers and the newsroom work in WIB. Slicing the
   // UTC date showed stories published 00:00–06:59 WIB under the previous day.
@@ -246,45 +304,28 @@
     : null;
 </script>
 
+<Seo
+  title={seo.title}
+  withSiteName={false}
+  shareTitle={seo.og.title}
+  description={seo.description}
+  path={seo.canonical}
+  robots={seo.robots}
+  type={seo.og.type}
+  image={seo.og.image
+    ? { url: seo.og.image, width: seo.og.imageWidth, height: seo.og.imageHeight, alt: seo.og.imageAlt }
+    : null}
+  card={seo.twitter.card === "summary" ? "summary" : "summary_large_image"}
+  {trail}
+  jsonLd={schemas}
+/>
+
 <svelte:head>
-  <title>{seo.title}</title>
-  <meta name="description" content={seo.description} />
-  <link rel="canonical" href={seo.canonical} />
-  <meta name="robots" content={seo.robots} />
-  <meta property="og:title" content={seo.og.title} />
-  <meta property="og:description" content={seo.og.description} />
-  <meta property="og:type" content={seo.og.type} />
-  <meta property="og:url" content={seo.og.url} />
-  {#if seo.og.image}<meta property="og:image" content={seo.og.image} />{/if}
-  {#if seo.og.image && seo.og.imageWidth && seo.og.imageHeight}
-    <meta property="og:image:width" content={String(seo.og.imageWidth)} />
-    <meta property="og:image:height" content={String(seo.og.imageHeight)} />
-  {/if}
-  {#if seo.og.image && seo.og.imageAlt}<meta property="og:image:alt" content={seo.og.imageAlt} />{/if}
-  <meta name="twitter:card" content={seo.twitter.card} />
-  <meta name="twitter:title" content={seo.twitter.title} />
-  <meta name="twitter:description" content={seo.twitter.description} />
-  {#if seo.twitter.image}<meta
-      name="twitter:image"
-      content={seo.twitter.image}
-    />{/if}
-  {#if a.publishDate}<meta
-      property="article:published_time"
-      content={new Date(a.publishDate).toISOString()}
-    />{/if}
-  {#if modifiedIso}<meta
-      property="article:modified_time"
-      content={modifiedIso}
-    />{/if}
-  {#if a.category}<meta
-      property="article:section"
-      content={a.category.name}
-    />{/if}
+  {#if a.publishDate}<meta property="article:published_time" content={new Date(a.publishDate).toISOString()} />{/if}
+  {#if modifiedIso}<meta property="article:modified_time" content={modifiedIso} />{/if}
+  {#if a.category}<meta property="article:section" content={a.category.name} />{/if}
   {#if a.author}<meta property="article:author" content={a.author.name} />{/if}
-  {#each data.jsonLd as schema}
-    {@html `<script type="application/ld+json">${JSON.stringify(schema).replace(/</g, '\\u003c')}<\/script>`}
-  {/each}
-  {#if a.image && !a.photoStory}
+  {#if a.image && !photoHero}
     <link rel="preconnect" href={PUBLIC_API_URL} />
     <link rel="preload" as="image" href={imgUrl(a.image, 1080) ?? a.image} imagesrcset={imgSrcset(a.image, 540)} imagesizes="(max-width: 991px) 100vw, 540px" fetchpriority="high" />
   {/if}
@@ -292,41 +333,34 @@
 
 {#if data.isPreview}
   <div class="bg-black text-white py-2 text-center small fw-semibold">
-    Mode preview — artikel ini belum terbit dan tidak terlihat oleh publik.
+    Mode pratinjau: artikel ini belum terbit dan tidak terlihat oleh publik.
   </div>
 {/if}
 
+<article>
 <!-- Hero -->
-<article
+<header
   class="article-detail article-detail--{detailStyle} home-collab-card anime-hero-full mb-0"
 >
   <div class="container-xl" id="header-article">
     <div class="row g-4 align-items-center article-detail__hero-row">
       <div class="col-12 col-lg-7 article-detail__hero-copy">
-        <nav aria-label="breadcrumb" class="mb-3">
+        <nav aria-label="Breadcrumb" class="mb-3">
           <ol class="breadcrumb small mb-0 article-hero-breadcrumb">
-            <li class="breadcrumb-item">
-              <a href="/" class="text-white-50 text-decoration-none">Home</a>
-            </li>
-            {#if a.category}
-              <li
-                class="breadcrumb-item active text-white-50"
-                aria-current="page"
-              >
-                <a
-                  href="/category/{a.category.slug}"
-                  class="text-white-50 text-decoration-none"
-                >
-                  {a.category.name}
-                </a>
-              </li>
-            {/if}
+            <li class="breadcrumb-item"><a href="/" class="text-decoration-none">Beranda</a></li>
+            {#each trail as crumb, i (crumb.path)}
+              {#if i === trail.length - 1}
+                <li class="breadcrumb-item active" aria-current="page"><span class="crumb-current">{crumb.name}</span></li>
+              {:else}
+                <li class="breadcrumb-item"><a href={crumb.path} class="text-decoration-none">{crumb.name}</a></li>
+              {/if}
+            {/each}
           </ol>
         </nav>
 
         {#if a.category}
-          <a href="/category/{a.category.slug}">
-            <span class="badge badge-main mb-3">{a.category.name}</span>
+          <a href="/category/{a.category.slug}" class="article-detail__category">
+            <span class="badge badge-main">{a.category.name}</span>
           </a>
         {/if}
 
@@ -347,20 +381,17 @@
         <div class="home-collab-card__chips article-detail__meta">
           {#if a.author}
             <span>
-              {data.site.theme === 'seputarotaku' ? 'Oleh' : 'Publish By'} <a
+              Oleh <a
                 href="/@{a.author.username ?? a.author.id}"
-                class="ms-1 text-decoration-none"
-                style="color: var(--site-primary, #f1ff32);"
+                class="article-detail__author ms-1"
               >
                 {a.author.name}
               </a>
             </span>
           {/if}
-          <span>
-            <time datetime={a.publishDate ?? ""}
-              >{formatDate(a.publishDate)}</time
-            >
-          </span>
+          {#if a.publishDate}
+            <span><time datetime={a.publishDate}>{formatDate(a.publishDate)}</time></span>
+          {/if}
           {#if updatedLabel && updatedLabel !== formatDate(a.publishDate)}
             <span>Diperbarui <time datetime={a.updatedAt ?? ""}>{updatedLabel}</time></span>
           {/if}
@@ -369,7 +400,7 @@
 
       {#if a.image}
         <div class="col-12 col-lg-5 article-detail__hero-media">
-          {#if a.photoStory && a.photoStory.photos.length >= 2}
+          {#if a.photoStory && photoHero}
             <PhotoStoryHeader story={a.photoStory} onopen={(index) => storyViewer?.open(index)} />
           {:else}
           <figure
@@ -396,7 +427,7 @@
       {/if}
     </div>
   </div>
-</article>
+</header>
 
 {#if a.photoStory && a.photoStory.photos.length}<PhotoStoryViewer story={a.photoStory} bind:this={storyViewer} />{/if}
 
@@ -413,25 +444,25 @@
       <div class="share-social-card mb-4">
         <div class="share-social-card__actions">
           <button
+            type="button"
             class="share-social-card__button {liked ? 'is-active' : ''}"
             on:click={toggleLike}
-            disabled={likeLoading}
-            title={liked ? "Batalkan love" : "Love artikel"}
-            aria-label={liked ? `Batalkan love (${likeCount})` : `Love artikel (${likeCount})`}
+            title="Suka artikel ini"
+            aria-label={`Suka artikel ini (${likeCount})`}
             aria-pressed={liked}
           >
-            <i class="bi {liked ? 'bi-heart-fill' : 'bi-heart'}"></i>
+            <i class="bi {liked ? 'bi-heart-fill' : 'bi-heart'}" aria-hidden="true"></i>
             <span>{likeCount}</span>
           </button>
 
           <ShareSheet
             url={seo.canonical}
-            title={`${a.title} — ${siteName}`}
+            title={buildPageTitle(a.title, siteName)}
             triggerClass="share-social-card__button"
           >
             <svelte:fragment slot="extra" let:close>
               {#if !data.isPreview}
-                <ArticleStoryShare src={`/article/${a.id}/${a.slug}/story.png`} title={a.title} filename={`mokultur-story-${a.slug}.png`} {close} />
+                <ArticleStoryShare src={`/article/${a.id}/${a.slug}/story.png`} title={a.title} filename={`${brandSlug}-story-${a.slug}.png`} {close} />
               {/if}
             </svelte:fragment>
           </ShareSheet>
@@ -445,10 +476,11 @@
             class="share-social-card__button share-social-card__button--comment"
             title="Ikut diskusi"
           >
-            <i class="bi bi-chat-dots"></i>
+            <i class="bi bi-chat-dots" aria-hidden="true"></i>
             <span>Komentar</span>
           </a>
         </div>
+        {#if likeError}<p class="text-danger small mt-2 mb-0" role="alert">{likeError}</p>{/if}
       </div>
 
       <!-- TOC -->
@@ -458,8 +490,8 @@
             <span class="article-toc__title">Daftar Isi</span>
             <i class="bi bi-chevron-down" aria-hidden="true"></i>
           </summary>
-          <ol class="article-toc__list">
-            {#each a.toc as item}
+          <ol class="article-toc__list" class:article-toc__list--plain={tocNumbered} role="list">
+            {#each a.toc as item, i (i)}
               <li
                 style={item.level > 2
                   ? `margin-left:${(item.level - 2) * 1}rem`
@@ -476,18 +508,18 @@
       {#if a.review}
         <section
           class="article-review-card home-collab-card mb-4"
-          aria-label="Ringkasan review"
+          aria-label="Ringkasan ulasan"
         >
           <div class="article-review-card__header">
             <div class="article-review-card__score-card">
-              <span class="article-review-card__score-label">Review Score</span>
+              <span class="article-review-card__score-label">Skor ulasan</span>
               <div class="article-review-card__score-value">
                 {a.review.score}
               </div>
               <span class="article-review-card__score-scale">dari 10</span>
             </div>
             <div class="article-review-card__header-side">
-              <span class="badge badge-main">Review Highlight</span>
+              <span class="badge badge-main">Ringkasan ulasan</span>
               {#if a.review.summary}
                 <p class="article-review-card__summary mb-0">
                   {a.review.summary}
@@ -497,7 +529,7 @@
           </div>
 
           <div class="home-collab-card__chips mt-3">
-            <span>Score {a.review.score}/10</span>
+            <span>Skor {a.review.score}/10</span>
             {#if a.review.pros?.length}
               <span>{a.review.pros.length} Kelebihan</span>
             {/if}
@@ -518,7 +550,7 @@
                         >Kelebihan</strong
                       >
                       <ul class="article-review-card__list">
-                        {#each a.review.pros as pro}<li>{pro}</li>{/each}
+                        {#each a.review.pros as pro, i (i)}<li>{pro}</li>{/each}
                       </ul>
                     </div>
                   {/if}
@@ -528,7 +560,7 @@
                         >Kekurangan</strong
                       >
                       <ul class="article-review-card__list">
-                        {#each a.review.cons as con}<li>{con}</li>{/each}
+                        {#each a.review.cons as con, i (i)}<li>{con}</li>{/each}
                       </ul>
                     </div>
                   {/if}
@@ -552,7 +584,7 @@
 
       <!-- Article content -->
       <div id={`reader-content-${a.id}`}>
-      <div class="bodyArticle article-detail__reader pt-lg-2">
+      <div class="bodyArticle article-detail__reader pt-lg-2" use:galleryOpener>
         {@html a.content}
       </div>
       {#if a.photoStory}
@@ -585,18 +617,13 @@
       <AdBanner ad={data.adAfterContent} adSlot="article_ad_3" />
 
       <!-- Tags -->
-      {#if a.tags && a.tags.length > 0}
+      {#if tags.length > 0}
         <div class="mt-4 pt-4 border-top">
-          <h2
-            class="h6 fw-bold mb-2 text-muted small text-uppercase"
-            style="letter-spacing: 0.05em;"
-          >
-            Tagar
-          </h2>
+          <h2 class="tags-title">Tagar</h2>
           <div class="d-flex flex-wrap gap-2">
-            {#each a.tags as tag}
+            {#each tags as tag (tag.slug)}
               <a href="/tag/{tag.slug}" class="hashtag-pill">
-                <span class="hashtag-symbol">#</span>{tag.name}
+                <span class="hashtag-symbol">#</span>{tagLabel(tag.name).slice(1)}
               </a>
             {/each}
           </div>
@@ -604,49 +631,31 @@
       {/if}
 
       <!-- Comments -->
-      <section class="article-comments mt-5" id="komentar">
+      <section class="article-comments mt-5" id="komentar" aria-labelledby="comments-title">
         <div class="article-comments__header">
-          <h2 class="article-comments__title">Komentar</h2>
-          <span class="article-comments__count">{comments.length} komentar</span
-          >
+          <h2 class="article-comments__title" id="comments-title">Komentar</h2>
+          {#if commentsState === "ready" || comments.length}
+            <span class="article-comments__count">{commentTotal} komentar</span>
+          {/if}
         </div>
 
         {#if data.user}
-          <form
-            method="POST"
-            action="?/comment"
-            use:enhance={({ formElement }) => {
-              return async ({ result, update }) => {
-                if (result.type === 'success' && result.data?.data) {
-                  comments = [result.data.data, ...comments];
-                  formElement.reset();
-                  commentBody = '';
-                }
-                await update({ reset: false });
-              };
-            }}
-            class="article-comments__composer"
-          >
-            <label
-              class="article-comments__label d-block mb-2"
-              for="commentTextarea">Tulis Komentar</label
-            >
+          <form method="POST" action="?/comment" use:enhance={sendComment} class="article-comments__composer">
+            <label class="article-comments__label d-block mb-2" for="commentTextarea">Tulis Komentar</label>
             <textarea
               id="commentTextarea"
               name="body"
               class="form-control article-comments__textarea mb-0"
               rows="3"
-              placeholder="Tulis komentar..."
+              placeholder="Tulis komentar…"
+              aria-invalid={composerError ? "true" : undefined}
+              aria-describedby={composerError ? "comment-error" : undefined}
               bind:value={commentBody}
             ></textarea>
             <div class="article-comments__composer-actions">
-              {#if $page.form?.error}
-                <span class="text-danger small">{$page.form.error}</span>
-              {:else}
-                <span></span>
-              {/if}
-              <button type="submit" class="theme-btn theme-btn--dark theme-btn--sm">
-                Kirim Komentar
+              <span id="comment-error" class="text-danger small" role="alert">{composerError}</span>
+              <button type="submit" class="theme-btn theme-btn--dark theme-btn--sm" class:is-loading={commentSending} aria-disabled={commentSending}>
+                {commentSending ? "Mengirim…" : "Kirim Komentar"}
               </button>
             </div>
           </form>
@@ -661,9 +670,9 @@
 
         {#if comments.length > 0}
           <div class="article-comments__list">
-            {#each comments as comment}
+            {#each comments as comment, i (comment.id ?? i)}
               <div class="article-comment">
-                <div class="article-comment__avatar">
+                <div class="article-comment__avatar" aria-hidden="true">
                   <span>{comment.user?.name?.[0]?.toUpperCase() ?? "A"}</span>
                 </div>
                 <div class="article-comment__body">
@@ -675,10 +684,23 @@
               </div>
             {/each}
           </div>
+          {#if commentTotal > comments.length}
+            <div class="article-comments__login">
+              <span class="article-comments__empty" role="status">{moreState === "failed" ? "Komentar lain belum bisa dimuat." : `${comments.length} dari ${commentTotal} komentar ditampilkan.`}</span>
+              <button type="button" class="theme-btn theme-btn--see-all theme-btn--sm" class:is-loading={moreState === "loading"} on:click={loadMoreComments}>
+                {moreState === "failed" ? "Coba lagi" : "Tampilkan lainnya"}
+              </button>
+            </div>
+          {/if}
+        {:else if commentsState === "failed"}
+          <div class="article-comments__login" role="alert">
+            <span class="article-comments__empty">Komentar belum bisa dimuat.</span>
+            <button type="button" class="theme-btn theme-btn--see-all theme-btn--sm" on:click={() => loadEngagement(a.id)}>Coba lagi</button>
+          </div>
         {:else}
           <div class="article-comments__composer">
             <p class="article-comments__empty mb-0">
-              Belum ada komentar. Jadilah yang pertama!
+              {commentsState === "loading" ? "Memuat komentar…" : "Belum ada komentar. Jadilah yang pertama!"}
             </p>
           </div>
         {/if}
@@ -686,8 +708,8 @@
     </div>
 
     <!-- Sidebar -->
-    <div class="col-12 col-lg-4 mt-4 mt-lg-0 article-aside">
-      <div class="sticky-top" style="top: 80px;">
+    <aside class="col-12 col-lg-4 mt-4 mt-lg-0 article-aside" aria-label="Pelengkap artikel">
+      <div class="sticky-top" style="top: calc(var(--site-header-h, 94px) + 1rem);">
         <AdBanner ad={data.adSidebar} adSlot="article_ad_2" size="sidebar" />
         <SocialFollowCard socials={data.socials} {siteName} />
         <GoogleNewsFollow settings={data.settings} />
@@ -716,6 +738,45 @@
 
         <PopularTags tags={data.popularTags} />
       </div>
-    </div>
+    </aside>
   </div>
 </div>
+</article>
+
+{#if gallery.length}
+  {@const photo = gallery[galleryIndex]}
+  <div class="fb-lightbox active" role="dialog" aria-modal="true" aria-label="Galeri foto" tabindex="-1" use:modal={closePhoto} on:click={onBackdropClick} on:keydown={onPhotoKeydown}>
+    <button type="button" class="fb-lightbox-close" aria-label="Tutup galeri" data-autofocus on:click={closePhoto}>&times;</button>
+    <div class="fb-lightbox-img-wrap">
+      {#if gallery.length > 1}
+        <button type="button" class="fb-lightbox-nav fb-lightbox-prev" aria-label="Foto sebelumnya" on:click={() => showPhoto(galleryIndex - 1)}><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+      {/if}
+      <img src={imgUrl(photo.src, 1600) ?? photo.src} alt={photo.caption || `Foto ${galleryIndex + 1}`} />
+      {#if gallery.length > 1}
+        <button type="button" class="fb-lightbox-nav fb-lightbox-next" aria-label="Foto berikutnya" on:click={() => showPhoto(galleryIndex + 1)}><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+      {/if}
+    </div>
+    <div class="fb-lightbox-footer" aria-live="polite">
+      <div class="fb-lightbox-caption">{photo.caption ?? ""}</div>
+      <div class="fb-lightbox-counter">{galleryIndex + 1} / {gallery.length}</div>
+    </div>
+  </div>
+{/if}
+
+<style>
+  .article-detail__category { display: inline-flex; align-items: center; min-height: 24px; margin-bottom: 1rem; text-decoration: none; }
+  .article-detail__author { padding-block: 0.25rem; color: var(--site-primary, #f1ff32); text-decoration: none; }
+  .article-detail__author:hover { text-decoration: underline; }
+  :global(.article-detail--clean) .article-detail__author { color: #111111; text-decoration: underline; }
+
+  .tags-title { margin: 0 0 0.75rem; font-size: 1rem; font-weight: 800; }
+
+  /* The gallery clips its corners, so the focus ring is drawn inside the tile. */
+  .bodyArticle :global(.fb-gallery-item:focus-visible) { outline: none; }
+  .bodyArticle :global(.fb-gallery-item:focus-visible::after) { content: ""; position: absolute; inset: 0; border: 3px solid #111111; box-shadow: inset 0 0 0 2px #ffffff; }
+
+  @media (max-width: 767px) {
+    .article-toc__summary,
+    .hashtag-pill { min-height: 44px; }
+  }
+</style>

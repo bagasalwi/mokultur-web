@@ -73,18 +73,20 @@
       </div>
     {/if}
 
-    <ol
-      class="pop-list"
+    <!-- The panel role sits on a wrapper: on the <ol> itself it would replace the list role. -->
+    <div
       id="{headingId}-panel"
       role={tabs.length > 1 ? 'tabpanel' : undefined}
       aria-labelledby={tabs.length > 1 ? `${headingId}-tab-${active.key}` : undefined}
     >
-      {#each active.articles as article, i (article.id)}
-        <li>
-          <ArticleRankItem {article} rank={i + 1} featured={i === 0} {showCategory} />
-        </li>
-      {/each}
-    </ol>
+      <ol class="pop-list">
+        {#each active.articles as article, i (article.id)}
+          <li>
+            <ArticleRankItem {article} rank={i + 1} featured={i === 0} {showCategory} />
+          </li>
+        {/each}
+      </ol>
+    </div>
 
     {#if moreHref}
       <a class="pop-more" href={moreHref}>Lihat semua <i class="bi bi-arrow-right" aria-hidden="true"></i></a>

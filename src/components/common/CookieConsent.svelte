@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { consent, saveConsent, ALLOW_ALL, DENY_ALL } from '$lib/consent';
 
   let mounted = false;
   let showPrefs = false;
+  let prefsEl: HTMLDivElement | undefined;
   let analytics = false;
   let ads = false;
 
@@ -21,6 +22,13 @@
 
   function rejectAll() {
     saveConsent(DENY_ALL);
+  }
+
+  /** The button that opens the choices disappears, so focus moves to the first choice. */
+  async function openPrefs() {
+    showPrefs = true;
+    await tick();
+    prefsEl?.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus();
   }
 
   function savePrefs() {
@@ -45,7 +53,7 @@
         </p>
 
         {#if showPrefs}
-          <div class="cookie-consent__prefs">
+          <div class="cookie-consent__prefs" bind:this={prefsEl}>
             <label class="cookie-consent__option cookie-consent__option--locked">
               <input type="checkbox" checked disabled />
               <span>
@@ -77,7 +85,7 @@
             Simpan pilihan
           </button>
         {:else}
-          <button type="button" class="cc-btn cc-btn--ghost" on:click={() => (showPrefs = true)}>
+          <button type="button" class="cc-btn cc-btn--ghost" on:click={openPrefs}>
             Atur preferensi
           </button>
         {/if}
@@ -112,7 +120,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 1rem 1.25rem;
-    border-radius: 14px;
+    border-radius: 18px;
     background: var(--site-dark, #0a0a0a);
     color: #fff;
     border: 1px solid rgb(255 255 255 / 12%);
@@ -182,6 +190,7 @@
 
   .cc-btn {
     border-radius: 999px;
+    min-height: 44px;
     padding: 0.5rem 1.1rem;
     font-size: 0.85rem;
     font-weight: 600;
@@ -222,6 +231,19 @@
   }
 
   @media (max-width: 575.98px) {
+    .cookie-consent__inner {
+      gap: 0.75rem;
+      padding: 0.875rem 1rem;
+    }
+
+    .cookie-consent__text {
+      flex-basis: 100%;
+    }
+
+    .cookie-consent__desc {
+      font-size: 0.8125rem;
+    }
+
     .cookie-consent__actions {
       width: 100%;
     }

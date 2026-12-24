@@ -2,7 +2,7 @@
   import type { TalentBadge } from '$lib/api';
 
   export let badges: TalentBadge[] = [];
-  /** Cards show two; the detail page shows the lot. */
+  /** How many to show; null shows them all. */
   export let max: number | null = null;
   export let size: 'sm' | 'md' = 'md';
   /**
@@ -42,7 +42,7 @@
     gap: 0.3rem;
     padding: 0.28rem 0.65rem;
     border-radius: 999px;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.01em;
     white-space: nowrap;
@@ -50,7 +50,6 @@
 
   .badges--sm .badge-pill {
     padding: 0.2rem 0.5rem;
-    font-size: 0.66rem;
   }
 
   .badge-pill i {
@@ -70,7 +69,7 @@
 
   .badge-pill--muted {
     background: rgba(128, 128, 128, 0.16);
-    color: var(--bs-secondary-color, #6c757d);
+    color: var(--bs-secondary-color, #4b5563);
   }
 
   /* On the dark hero the inverted accent would vanish into the backdrop and

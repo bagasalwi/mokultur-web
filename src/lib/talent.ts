@@ -1,16 +1,9 @@
 import type { TalentTier } from '$lib/api';
 
-/** Compact follower/view counts — "1.2M" reads better than "1,238,904" on a card. */
-export function formatCount(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace('.0', '')}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1).replace('.0', '')}K`;
-  return String(value);
-}
-
 export const TIER_LABELS: Record<TalentTier, string> = {
-  verified: 'Verified',
+  verified: 'Terverifikasi',
   partner: 'Partner',
-  general: 'General',
+  general: 'Umum',
 };
 
 /**

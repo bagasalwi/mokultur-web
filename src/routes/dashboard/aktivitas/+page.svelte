@@ -2,6 +2,7 @@
   import ChannelTitle from '$components/ui/ChannelTitle.svelte';
   import { invalidateAll } from '$app/navigation';
   import { timeAgo } from '$lib/format';
+  import { buildPageTitle } from '$lib/seo';
   import type { PageData } from './$types';
 
   export let data: PageData;
@@ -9,7 +10,7 @@
   async function reload() { reloading = true; try { await invalidateAll(); } finally { reloading = false; } }
 </script>
 
-<svelte:head><title>Aktivitas | {data.settings?.site_name ?? 'Mokultur'}</title></svelte:head>
+<svelte:head><title>{buildPageTitle('Aktivitas', data.settings?.site_name ?? 'Mokultur')}</title></svelte:head>
 
 <section aria-labelledby="me-activity-heading">
   <div class="me-head">
@@ -24,7 +25,7 @@
       <i class="bi bi-wifi-off" aria-hidden="true"></i>
       <h3>Belum dapat dimuat</h3>
       <p>{data.activityError}</p>
-      <button class="theme-btn theme-btn--primary theme-btn--sm" on:click={reload} disabled={reloading}>{reloading ? 'Memuat…' : 'Coba lagi'}</button>
+      <button class="theme-btn theme-btn--primary theme-btn--sm" class:is-loading={reloading} on:click={reload}>{reloading ? 'Memuat…' : 'Coba lagi'}</button>
     </div>
   {:else if data.activity.length}
     <ol class="activity">
@@ -36,11 +37,15 @@
           <div class="activity__body">
             <p class="activity__what">
               {item.type === 'comment' ? 'Kamu berkomentar di' : 'Kamu menyukai'}
-              <a href="/article/{item.postId}/{item.postSlug}{item.type === 'comment' ? '#komentar' : ''}">{item.postTitle ?? 'artikel'}</a>
+              {#if item.postSlug}
+                <a href="/article/{item.postId}/{item.postSlug}{item.type === 'comment' ? '#komentar' : ''}">{item.postTitle ?? 'artikel'}</a>
+              {:else}
+                {item.postTitle ?? 'artikel yang tidak tersedia lagi'}
+              {/if}
             </p>
             {#if item.excerpt}<blockquote class="activity__quote">{item.excerpt}</blockquote>{/if}
-            <time datetime={item.createdAt ?? ''}>{timeAgo(item.createdAt)}</time>
           </div>
+          {#if item.createdAt}<time datetime={item.createdAt}>{timeAgo(item.createdAt)}</time>{/if}
         </li>
       {/each}
     </ol>
@@ -55,31 +60,44 @@
 </section>
 
 <style>
-  .activity { list-style: none; margin: 0; padding: 0; max-width: 760px; }
-  .activity__item { display: flex; gap: 0.9rem; padding: 1rem 0; border-bottom: 1px solid #ececec; }
+  .activity { list-style: none; margin: 0; padding: 0; }
+  .activity__item {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    gap: 0.25rem 0.9rem;
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--bs-border-color, #ececec);
+  }
   .activity__item:first-child { padding-top: 0; }
+  .activity__item:last-child { border-bottom: 0; }
   .activity__icon {
     display: grid;
     place-items: center;
-    flex: 0 0 30px;
+    width: 30px;
     height: 30px;
     border-radius: 50%;
     font-size: 0.9rem;
   }
   .activity__icon--comment { background: var(--site-dark, #111); color: var(--site-primary, #f1ff32); }
   .activity__icon--like { background: #fde8e8; color: #dc2626; }
-  .activity__body { min-width: 0; }
-  .activity__what { margin: 0; font-size: 0.8125rem; color: #4b5563; }
-  .activity__what a { color: #1a1a1a; font-weight: 700; text-decoration: none; }
+  .activity__body { min-width: 0; padding-top: 0.2rem; }
+  .activity__what { margin: 0; color: var(--bs-secondary-color, #4b5563); font-size: 0.875rem; line-height: 1.6; }
+  .activity__what a { padding-block: 0.25rem; color: var(--bs-body-color, #1a1a1a); font-weight: 700; text-decoration: none; }
   .activity__what a:hover { text-decoration: underline; text-decoration-color: var(--site-primary, #f1ff32); text-decoration-thickness: 2px; text-underline-offset: 3px; }
   .activity__quote {
+    width: fit-content;
+    max-width: 75ch;
     margin: 0.5rem 0 0;
     padding: 0.6rem 0.85rem;
     border-radius: 0 12px 12px 12px;
-    background: #f6f7f9;
-    color: #374151;
+    background: var(--bs-tertiary-bg, #f6f7f9);
+    color: var(--bs-secondary-color, #4b5563);
     font-size: 0.8125rem;
     line-height: 1.5;
   }
-  .activity time { display: block; margin-top: 0.3rem; font-size: 0.6875rem; color: #6b7280; }
+  .activity time { padding-top: 0.35rem; color: var(--bs-secondary-color, #6b7280); font-size: 0.75rem; white-space: nowrap; }
+
+  @media (max-width: 767px) {
+    .activity time { grid-column: 2; padding-top: 0; }
+  }
 </style>

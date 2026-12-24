@@ -2,6 +2,7 @@
   import ChannelTitle from '$components/ui/ChannelTitle.svelte';
   import { invalidateAll } from '$app/navigation';
   import { timeAgo } from '$lib/format';
+  import { buildPageTitle } from '$lib/seo';
   import ReaderItem from '$components/reader/ReaderItem.svelte';
   import type { PageData } from './$types';
 
@@ -14,12 +15,12 @@
   const href = (n: number) => `/dashboard/riwayat?page=${n}`;
 </script>
 
-<svelte:head><title>Riwayat Bacaan | {data.settings?.site_name ?? 'Mokultur'}</title></svelte:head>
+<svelte:head><title>{buildPageTitle(page > 1 ? `Riwayat · Halaman ${page}` : 'Riwayat', data.settings?.site_name ?? 'Mokultur')}</title></svelte:head>
 
 <section aria-labelledby="me-history-heading">
   <div class="me-head">
     <div>
-      <h2 id="me-history-heading"><ChannelTitle title="Riwayat Bacaan" /></h2>
+      <h2 id="me-history-heading"><ChannelTitle title="Riwayat" lead="Semua" /></h2>
       <p>Artikel yang pernah kamu buka, terbaru di atas. Simpan yang ingin kamu baca lagi.</p>
     </div>
   </div>
@@ -29,16 +30,16 @@
       <i class="bi bi-wifi-off" aria-hidden="true"></i>
       <h3>Belum dapat dimuat</h3>
       <p>{data.readerError}</p>
-      <button class="theme-btn theme-btn--primary theme-btn--sm" on:click={reload} disabled={reloading}>{reloading ? 'Memuat…' : 'Coba lagi'}</button>
+      <button class="theme-btn theme-btn--primary theme-btn--sm" class:is-loading={reloading} on:click={reload}>{reloading ? 'Memuat…' : 'Coba lagi'}</button>
     </div>
   {:else if data.collection.data.length}
-    <div class="me-list">
+    <div class="me-list" aria-busy={reloading}>
       {#each data.collection.data as article (article.id)}
-        <ReaderItem {article} loggedIn collection note={article.reader.lastReadAt ? `Dibaca ${timeAgo(article.reader.lastReadAt).toLowerCase()}` : null} />
+        <ReaderItem {article} loggedIn collection note={article.reader.lastReadAt ? `Dibaca ${timeAgo(article.reader.lastReadAt).toLowerCase()}` : null} on:updated={reload} />
       {/each}
     </div>
     {#if lastPage > 1}
-      <nav class="me-pager" aria-label="Halaman riwayat bacaan">
+      <nav class="me-pager" aria-label="Halaman riwayat">
         {#if page > 1}<a class="theme-btn theme-btn--see-all theme-btn--sm" href={href(page - 1)}><i class="bi bi-arrow-left" aria-hidden="true"></i> Sebelumnya</a>{/if}
         <span>Halaman {page} dari {lastPage}</span>
         {#if page < lastPage}<a class="theme-btn theme-btn--see-all theme-btn--sm" href={href(page + 1)}>Berikutnya <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{/if}

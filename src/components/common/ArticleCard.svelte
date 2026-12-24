@@ -28,7 +28,7 @@
 </script>
 
 <a href="/article/{id}/{slug}" class="text-decoration-none">
-  <div class="card border-0 card-hover h-100" style="border-radius: 10px; overflow: hidden;">
+  <div class="card border-0 card-hover h-100" style="border-radius: 12px; overflow: hidden;">
     <div class="px-2 pt-2">
       <img
         src={imgUrl(image, 480) ?? '/images/noimage.png'}
@@ -44,13 +44,13 @@
     </div>
     <div class="p-2 pt-2 pb-3 d-flex flex-column flex-grow-1">
       {#if categoryName}
-        <span class="badge badge-main mb-1 align-self-start" style="font-size: 0.65rem;">
+        <span class="badge badge-main mb-1 align-self-start" style="font-size: 0.75rem;">
           {categoryName}
         </span>
       {/if}
-      <h6 class="article-title text-dark mb-1 lh-sm">{title}</h6>
+      <h3 class="h6 article-title text-dark mb-1 lh-sm">{title}</h3>
       {#if format === 'photo-story'}<small class="text-muted">Photo Story · {photoCount} foto</small>{/if}
-      <small class="text-muted mt-auto" style="font-size: 0.7rem;">{timeAgo(publishDate)}</small>
+      <small class="text-muted mt-auto" style="font-size: 0.75rem;">{timeAgo(publishDate)}</small>
     </div>
   </div>
 </a>

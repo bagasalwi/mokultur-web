@@ -8,14 +8,17 @@ import type { WebFeature } from '$lib/features';
 // busts that cache the moment settings are saved, so a long window here just
 // stacked on top of it: a color change took up to ten minutes to appear.
 const CACHE_TTL = 60 * 1000;
+// After a failed request: soon enough to recover, without asking a struggling API on every page view.
+const RETRY_TTL = 5 * 1000;
 let _cache: {
   settings: SiteSettings | null;
   categories: Category[];
   navHeader: NavbarItem[];
   navFooter: NavbarItem[];
   socials: SocialMediaItem[];
+  incomplete: boolean;
 } | null = null;
-let _cacheAt = 0;
+let _expiresAt = 0;
 
 /**
  * Layout settings the dashboard may override per-request, so an admin can see a
@@ -81,8 +84,8 @@ function navAllowed(settings: SiteSettings | null) {
 }
 
 export const load: LayoutServerLoad = async ({ locals, url }) => {
-  if (!_cache || Date.now() - _cacheAt >= CACHE_TTL) {
-    const [settingsRes, categoriesRes, navHeaderRes, navFooterRes, socialsRes] = await Promise.allSettled([
+  if (!_cache || Date.now() >= _expiresAt) {
+    const results = await Promise.allSettled([
       getSettings(),
       listCategories(),
       // 20 is the API's own ceiling. At 10 an eleventh menu item simply
@@ -93,24 +96,34 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
       getSocialMedia(),
     ]);
 
+    const [settingsRes, categoriesRes, navHeaderRes, navFooterRes, socialsRes] = results;
+
+    // A part that fails keeps its last good value: one hiccup must not strip
+    // the logo, the colours or the menus from every page for a minute.
     _cache = {
-      settings: settingsRes.status === 'fulfilled' ? settingsRes.value.data : null,
-      categories: categoriesRes.status === 'fulfilled' ? categoriesRes.value.data : [],
-      navHeader: navHeaderRes.status === 'fulfilled' ? navHeaderRes.value.data : [],
-      navFooter: navFooterRes.status === 'fulfilled' ? navFooterRes.value.data : [],
-      socials: socialsRes.status === 'fulfilled' ? socialsRes.value.data : [],
+      settings: settingsRes.status === 'fulfilled' ? settingsRes.value.data : (_cache?.settings ?? null),
+      categories: categoriesRes.status === 'fulfilled' ? categoriesRes.value.data : (_cache?.categories ?? []),
+      navHeader: navHeaderRes.status === 'fulfilled' ? navHeaderRes.value.data : (_cache?.navHeader ?? []),
+      navFooter: navFooterRes.status === 'fulfilled' ? navFooterRes.value.data : (_cache?.navFooter ?? []),
+      socials: socialsRes.status === 'fulfilled' ? socialsRes.value.data : (_cache?.socials ?? []),
+      // Right after a restart there is no last good value to fall back on.
+      incomplete:
+        (settingsRes.status === 'rejected' && !_cache?.settings) || (navHeaderRes.status === 'rejected' && !_cache?.navHeader.length),
     };
-    _cacheAt = Date.now();
+    _expiresAt = Date.now() + (results.some((r) => r.status === 'rejected') ? RETRY_TTL : CACHE_TTL);
   }
 
-  const settings = applyPreview(_cache.settings, url);
+  const { incomplete, ...layout } = _cache;
+  if (incomplete) locals.incomplete = true;
+
+  const settings = applyPreview(layout.settings, url);
   const keep = navAllowed(settings);
 
   return {
-    ..._cache,
+    ...layout,
     settings,
-    navHeader: keep ? _cache.navHeader.filter(keep) : _cache.navHeader,
-    navFooter: keep ? _cache.navFooter.filter(keep) : _cache.navFooter,
+    navHeader: keep ? layout.navHeader.filter(keep) : layout.navHeader,
+    navFooter: keep ? layout.navFooter.filter(keep) : layout.navFooter,
     user: locals.user,
     // Per-deployment switches (src/lib/server/site.ts) the pages and components need.
     site: { noindex: SITE_NOINDEX, features: WEB_FEATURE_LIST, brand: BRAND, theme: SITE_THEME },

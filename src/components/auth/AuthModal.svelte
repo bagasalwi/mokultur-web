@@ -56,6 +56,8 @@
   function onClose() {
     document.documentElement.style.overflow = previousOverflow;
     previousFocus?.focus?.();
+    // Opened from the phone menu: that link is hidden again by now, so go back to the menu button.
+    if (previousFocus && document.activeElement !== previousFocus) document.querySelector<HTMLElement>('.navbar-burger')?.focus();
     if ($authModal.open) closeAuth();
   }
 
@@ -244,7 +246,7 @@
     max-height: calc(100dvh - 2rem);
     padding: 0;
     border: 0;
-    border-radius: 24px;
+    border-radius: 18px;
     background: #fff;
     color: #1a1a1a;
     box-shadow: 0 32px 80px rgba(10, 10, 10, 0.35);
@@ -265,12 +267,12 @@
     padding: 2.25rem 2rem;
     color: #fff;
     background:
-      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #a51d2d) 75%, transparent), transparent 45%),
+      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #f1ff32) 75%, transparent), transparent 45%),
       radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--site-primary, #f1ff32) 22%, transparent), transparent 40%),
       linear-gradient(150deg, var(--site-dark, #0a0a0a) 0%, #101827 55%, #1f2937 100%);
   }
   .auth-modal__logo { height: 40px; width: auto; align-self: flex-start; }
-  .auth-modal__wordmark { font-size: 1.5rem; font-weight: 900; color: var(--site-primary, #f1ff32); }
+  .auth-modal__wordmark { font-size: 1.5rem; font-weight: 800; color: var(--site-primary, #f1ff32); }
   .auth-modal__pitch {
     margin: auto 0 0;
     font-size: 1.75rem;
@@ -286,7 +288,7 @@
     place-items: center;
     flex: 0 0 34px;
     height: 34px;
-    border-radius: 10px;
+    border-radius: 12px;
     background: rgba(255, 255, 255, 0.08);
     color: var(--site-primary, #f1ff32);
     font-size: 1rem;
@@ -351,7 +353,7 @@
   }
   .auth-modal__google:hover { border-color: var(--site-dark, #111); background: #fafafa; color: #1a1a1a; }
 
-  .auth-modal__divider { display: flex; align-items: center; gap: 0.75rem; margin: 1.1rem 0; color: #9ca3af; font-size: 0.75rem; }
+  .auth-modal__divider { display: flex; align-items: center; gap: 0.75rem; margin: 1.1rem 0; color: #6b7280; font-size: 0.75rem; }
   .auth-modal__divider::before,
   .auth-modal__divider::after { content: ''; flex: 1; height: 1px; background: #e5e7eb; }
 
@@ -397,7 +399,7 @@
     width: 38px;
     height: 38px;
     border: 0;
-    border-radius: 10px;
+    border-radius: 12px;
     background: transparent;
     color: #6b7280;
   }
@@ -434,7 +436,7 @@
       width: 100vw;
       max-height: 94dvh;
       margin: auto 0 0;
-      border-radius: 22px 22px 0 0;
+      border-radius: 18px 18px 0 0;
     }
     .auth-modal[open] { animation-name: auth-up; }
     .auth-modal__frame { grid-template-columns: 1fr; }

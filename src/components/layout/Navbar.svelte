@@ -5,6 +5,7 @@
   import { onMount, tick } from 'svelte';
   import type { SiteSettings, SocialMediaItem, NavbarItem, Category } from '$lib/api';
   import { LOUNGE_ENABLED } from '$lib/features';
+  import { trapTab } from '$lib/modal';
   import { openSearchPalette } from '$lib/stores/search-palette';
   import { avatarUrl, initials } from '$lib/user';
   import { socialGradient } from '$lib/social';
@@ -16,6 +17,19 @@
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   });
+
+  /** Publishes the header's real height for whatever sticks below it (--site-header-h in _page.scss). */
+  function measure(node: HTMLElement) {
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty('--site-header-h', `${node.offsetHeight}px`));
+    observer.observe(node);
+    return {
+      destroy() {
+        observer.disconnect();
+        root.style.removeProperty('--site-header-h');
+      },
+    };
+  }
 
   export let settings: SiteSettings | null = null;
   export let navItems: NavbarItem[] = [];
@@ -58,9 +72,9 @@
   const USER_LINKS = [
     { href: '/dashboard', icon: 'bi-stars', label: 'Untuk Kamu' },
     { href: '/dashboard/tersimpan', icon: 'bi-bookmark', label: 'Tersimpan' },
-    { href: '/dashboard/riwayat', icon: 'bi-clock-history', label: 'Riwayat baca' },
+    { href: '/dashboard/riwayat', icon: 'bi-clock-history', label: 'Riwayat' },
     { href: '/dashboard/aktivitas', icon: 'bi-lightning-charge', label: 'Aktivitas' },
-    { href: '/dashboard/account', icon: 'bi-gear', label: 'Pengaturan akun' },
+    { href: '/dashboard/account', icon: 'bi-gear', label: 'Pengaturan' },
   ];
 
   let menuOpen = false;
@@ -81,6 +95,7 @@
   }
   function onSheetKey(event: KeyboardEvent) {
     if (event.key === 'Escape') closeMenu();
+    else if (event.key === 'Tab') trapTab(event.currentTarget as HTMLElement, event);
   }
   // The sheet hands search over to the site-wide palette rather than keeping its own field.
   function searchFromSheet() {
@@ -89,7 +104,7 @@
   }
   $: siteName = settings?.site_name ?? 'Mokultur';
   $: EXTRA_LINKS = [
-    { href: '/untuk-kamu', icon: 'bi-stars', label: `${siteName}'s Pick` },
+    { href: '/dashboard', icon: 'bi-stars', label: `${siteName}'s Pick` },
     { href: '/index-article', icon: 'bi-collection', label: 'Semua artikel' },
     { href: '/author', icon: 'bi-people', label: 'Penulis' },
   ];
@@ -173,7 +188,7 @@
   }
   @keyframes user-menu-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
   .user-menu__me { display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 0.65rem 0.8rem; border-bottom: 1px solid rgba(255, 255, 255, 0.1); margin-bottom: 0.35rem; }
-  .user-menu__face { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; overflow: hidden; border-radius: 50%; background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #0d0d0d); font-size: 0.875rem; font-weight: 900; }
+  .user-menu__face { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; overflow: hidden; border-radius: 50%; background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #0d0d0d); font-size: 0.875rem; font-weight: 800; }
   .user-menu__face img { width: 100%; height: 100%; object-fit: cover; }
   .user-menu__who { display: grid; min-width: 0; line-height: 1.25; }
   .user-menu__who strong { overflow: hidden; color: #fff; font-size: 0.9375rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
@@ -183,10 +198,10 @@
     align-items: center;
     gap: 0.7rem;
     width: 100%;
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 0.65rem;
     border: 0;
-    border-radius: 10px;
+    border-radius: 8px;
     background: none;
     color: rgba(255, 255, 255, 0.88);
     font-size: 0.875rem;
@@ -235,7 +250,7 @@
     display: flex;
     flex-direction: column;
     max-height: 88dvh;
-    border-radius: 24px 24px 0 0;
+    border-radius: 18px 18px 0 0;
     color: #fff;
     background:
       radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #f1ff32) 28%, transparent), transparent 42%),
@@ -249,7 +264,7 @@
 
   .sheet__grip { width: 40px; height: 4px; margin: 0.6rem auto 0; border-radius: 4px; background: rgba(255, 255, 255, 0.25); }
   .sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.5rem 1.25rem 0.75rem; }
-  .sheet__head h2 { margin: 0; color: #fff; font-size: 1.25rem; font-weight: 900; letter-spacing: -0.02em; }
+  .sheet__head h2 { margin: 0; color: #fff; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
   .sheet__close { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -0.5rem; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 1rem; }
   .sheet__close:hover { background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #0d0d0d); }
 
@@ -281,22 +296,22 @@
   .sheet__btn--ghost:hover { border-color: #fff; }
 
   .sheet__me { display: flex; align-items: center; gap: 0.75rem; color: #fff; text-decoration: none; }
-  .sheet__avatar { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; overflow: hidden; border-radius: 50%; background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #0d0d0d); font-size: 0.875rem; font-weight: 900; }
+  .sheet__avatar { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; overflow: hidden; border-radius: 50%; background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #0d0d0d); font-size: 0.875rem; font-weight: 800; }
   .sheet__avatar img { width: 100%; height: 100%; object-fit: cover; }
   .sheet__me-text { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
   .sheet__me-text strong { overflow: hidden; font-size: 0.9375rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
   .sheet__me-text small { color: rgba(255, 255, 255, 0.6); font-size: 0.75rem; }
   .sheet__me > i { color: rgba(255, 255, 255, 0.5); }
   .sheet__shortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; margin: 0.9rem 0 0; padding: 0; list-style: none; }
-  .sheet__shortcuts a { display: grid; justify-items: center; gap: 0.3rem; padding: 0.6rem 0.25rem; border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: #fff; font-size: 0.6875rem; font-weight: 700; text-align: center; text-decoration: none; }
+  .sheet__shortcuts a { display: grid; justify-items: center; gap: 0.3rem; padding: 0.6rem 0.25rem; border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: #fff; font-size: 0.75rem; font-weight: 700; text-align: center; text-decoration: none; }
   .sheet__shortcuts a i { color: var(--site-primary, #f1ff32); font-size: 1.05rem; }
   .sheet__shortcuts a:hover { background: rgba(255, 255, 255, 0.12); }
-  .sheet__logout { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 36px; margin-top: 0.6rem; padding: 0; border: 0; background: none; color: #fca5a5; font-size: 0.8125rem; font-weight: 700; }
+  .sheet__logout { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; margin-top: 0.6rem; padding: 0; border: 0; background: none; color: #fca5a5; font-size: 0.8125rem; font-weight: 700; }
 
   .sheet__group { margin-top: 1.5rem; }
   .sheet__group h3 { margin: 0 0 0.6rem; color: rgba(255, 255, 255, 0.6); font-size: 0.75rem; font-weight: 700; }
   .sheet__nav { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
-  .sheet__nav a { display: flex; align-items: center; min-height: 48px; padding: 0 1rem; border-radius: 14px; background: rgba(255, 255, 255, 0.06); color: #fff; font-size: 0.9375rem; font-weight: 700; text-decoration: none; transition: background-color 160ms ease, color 160ms ease; }
+  .sheet__nav a { display: flex; align-items: center; min-height: 48px; padding: 0 1rem; border-radius: 12px; background: rgba(255, 255, 255, 0.06); color: #fff; font-size: 0.9375rem; font-weight: 700; text-decoration: none; transition: background-color 160ms ease, color 160ms ease; }
   .sheet__nav a:hover { background: rgba(255, 255, 255, 0.12); }
   .sheet__nav a.is-active { background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #0d0d0d); }
   .sheet__nav a em { font-style: italic; }
@@ -304,15 +319,15 @@
   .sheet__nav .sheet__nav-wide { grid-column: 1 / -1; justify-content: center; gap: 0.4rem; border: 1px solid color-mix(in srgb, var(--site-primary, #f1ff32) 40%, transparent); color: var(--site-primary, #f1ff32); background: transparent; }
 
   .sheet__chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; padding: 0; list-style: none; }
-  .sheet__chips a { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 40px; padding: 0 0.9rem; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px; color: #fff; font-size: 0.8125rem; font-weight: 700; text-decoration: none; }
+  .sheet__chips a { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0 0.9rem; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 999px; color: #fff; font-size: 0.8125rem; font-weight: 700; text-decoration: none; }
   .sheet__chips a i { color: var(--site-primary, #f1ff32); }
   .sheet__chips a:hover, .sheet__chips a.is-active { border-color: transparent; background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #0d0d0d); }
   .sheet__chips a:hover i, .sheet__chips a.is-active i { color: inherit; }
 
   .sheet__foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, 0.1); }
   .sheet__socials { display: flex; gap: 0.5rem; }
-  .sheet__socials a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #fff; font-size: 0.95rem; text-decoration: none; }
-  .sheet__foot small { color: rgba(255, 255, 255, 0.45); font-size: 0.75rem; }
+  .sheet__socials a { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; font-size: 0.95rem; text-decoration: none; }
+  .sheet__foot small { color: rgba(255, 255, 255, 0.65); font-size: 0.75rem; }
 
   .sheet :is(a, button):focus-visible { outline: 3px solid var(--site-primary, #f1ff32); outline-offset: 2px; }
 
@@ -367,7 +382,7 @@
       aria-label="Buka pencarian"
       aria-keyshortcuts="/ Control+K Meta+K"
     >
-      <i class="bi bi-search"></i>
+      <i class="bi bi-search" aria-hidden="true"></i>
     </button>
 
     {#if themed}
@@ -381,9 +396,9 @@
 
     {#if socials.length > 0}
       <div class="d-none d-lg-flex align-items-center gap-1">
-        {#each socials as s}
-          <a href={s.url} class="btn btn-sm btn-icon-mokultur" title={s.platform} target="_blank" rel="noopener noreferrer">
-            <i class="bi bi-{getIcon(s.platform, s.icon)}"></i>
+        {#each socials as s (s.id)}
+          <a href={s.url} class="btn btn-sm btn-icon-mokultur" title={s.platform} aria-label="{siteName} di {s.platform}" target="_blank" rel="noopener noreferrer">
+            <i class="bi bi-{getIcon(s.platform, s.icon)}" aria-hidden="true"></i>
           </a>
         {/each}
       </div>
@@ -453,21 +468,18 @@
       </div>
     {:else}
       <a class="navbar-login-btn {authClass}" href="/auth/login" rel="nofollow" aria-label="Masuk">
-        <i class="bi bi-box-arrow-in-right"></i>
+        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
         <span>Masuk</span>
       </a>
     {/if}
   </div>
 {/snippet}
 
+<!-- Keyed by position: the CMS lets two menu entries share a URL, and a repeated key stops the whole page from starting. -->
 {#snippet sectionItems(links: { label: string; href: string }[], withLounge: boolean)}
-  {#each links as link}
-    <a
-      class="navbar-section-link {isActive(link.href, currentPath) ? 'active' : ''}"
-      href={link.href}
-    >
-      {link.label}
-    </a>
+  {#each links as link, i (i)}
+    {@const active = isActive(link.href, currentPath)}
+    <a class="navbar-section-link" class:active href={link.href} aria-current={active ? 'page' : undefined}>{link.label}</a>
   {/each}
   {#if withLounge && LOUNGE_ENABLED}
     <a
@@ -480,12 +492,12 @@
 {/snippet}
 
 {#snippet sections(extraClass: string)}
-  <nav class="navbar-sections-nav {extraClass}" aria-label="Sections">
+  <nav class="navbar-sections-nav {extraClass}" aria-label="Rubrik">
     {@render sectionItems(sectionLinks, true)}
   </nav>
 {/snippet}
 
-<header class="sticky-top navbar-times navbar-times--{variant}" class:navbar-times--scrolled={scrolled}>
+<header class="sticky-top navbar-times navbar-times--{variant}" class:navbar-times--scrolled={scrolled} use:measure>
   {#if variant === 'compact'}
     <!-- One row: everything shares the brand bar, no sections bar underneath. -->
     <div class="navbar-brand-bar">
@@ -523,14 +535,14 @@
     -->
     <div class="navbar-brand-bar navbar-brand-bar--split">
       <div class="container-xl navbar-split">
-        <nav class="navbar-sections-nav navbar-split__side navbar-split__side--left" aria-label="Sections">
+        <nav class="navbar-sections-nav navbar-split__side navbar-split__side--left" aria-label="Rubrik">
           {@render sectionItems(sectionLinks.slice(0, splitAt), false)}
         </nav>
         <div class="navbar-split__center">
           {@render burger()}
           {@render brand()}
         </div>
-        <nav class="navbar-sections-nav navbar-split__side navbar-split__side--right" aria-label="Sections lanjutan">
+        <nav class="navbar-sections-nav navbar-split__side navbar-split__side--right" aria-label="Rubrik lainnya">
           {@render sectionItems(sectionLinks.slice(splitAt), true)}
         </nav>
         {@render actions('d-none d-lg-flex')}
@@ -649,7 +661,7 @@
       <section class="sheet__group" aria-labelledby="sheet-sections">
         <h3 id="sheet-sections">Rubrik</h3>
         <ul class="sheet__nav">
-          {#each sectionLinks as link (link.href)}
+          {#each sectionLinks as link, i (i)}
             <li><a href={link.href} class:is-active={isActive(link.href, currentPath)} aria-current={isActive(link.href, currentPath) ? 'page' : undefined} on:click={closeMenu}>{link.label}</a></li>
           {/each}
           {#if LOUNGE_ENABLED}

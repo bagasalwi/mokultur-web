@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
-  import { absoluteUrl, buildBreadcrumb, buildPageTitle } from '$lib/seo';
-  import { renderMarkdown } from '$lib/chat/markdown';
+  import { plainReply, renderMarkdown } from '$lib/chat/markdown';
   import { stripExpressionTags, type MokuExpression } from '$lib/chat/expressions';
   import { busy, chatError, messages, resetChat, restoreChat, sendChat } from '$lib/chat/session';
   import { AVATAR_POSTER, STAGE_FRAME, STAGE_POSTER } from '$lib/moku/frames';
   import { ENOUGH, HEAD_PAT, POKE, TOO_MANY, mokuStatus, pick, type Line } from '$lib/moku/lines';
+  import Seo from '$components/common/Seo.svelte';
   import MokuCanvas from '$components/moku/MokuCanvas.svelte';
+  import Breadcrumbs from '$components/ui/Breadcrumbs.svelte';
   import SectionHead from '$components/ui/SectionHead.svelte';
 
   /**
@@ -20,7 +21,7 @@
 
   const TITLE = 'Moku-san';
   const DESCRIPTION =
-    'Ngobrol dengan Moku-san (Monika Kuriru), asisten pribadi Mokultur. Minta rekomendasi anime dan film, cari artikel, cek jadwal event, atau tanya cara kerja sama dengan Mokultur.';
+    'Ngobrol dengan Moku-san (Monika Kuriru), asisten pribadi Mokultur. Minta rekomendasi anime dan film, cari artikel, cek jadwal event, atau tanya kerja sama.';
   const PROMPTS = [
     'Rekomendasiin anime buat weekend, dong',
     'Film apa yang wajib ditonton?',
@@ -41,12 +42,16 @@
 
   const siteName = $derived(data.settings?.site_name ?? 'Mokultur');
   const chatOn = $derived(data.settings?.ai_chat_enabled !== false);
+  // A question that got no answer can be sent again.
+  const last = $derived($messages[$messages.length - 1]);
+  const unanswered = $derived(last?.role === 'user' ? last.content : '');
 
   let moku = $state<MokuCanvas>();
   let ready = $state(false);
   let input = $state('');
   let listEl = $state<HTMLDivElement>();
   let chatEl = $state<HTMLElement>();
+  let inputEl = $state<HTMLInputElement>();
   let status = $state('');
 
   // The dialogue box: a line of Moku-san's own, typed out, or the reply as it arrives.
@@ -122,6 +127,7 @@
     clearInterval(typer);
     clearTimeout(greetTimer);
     say = { mode: 'thinking', text: '' };
+    announce = '';
     scrollLog();
     void sendChat(text, {
       onWaiting: () => feel('berpikir', 30),
@@ -136,7 +142,7 @@
       onDone: (expression, reply) => {
         feel(expression, Math.min(8, 2 + reply.length * 0.04));
         say = { mode: 'reply', text: reply };
-        announce = reply;
+        announce = plainReply(reply);
       },
       onError: (message) => {
         feel('sedih', 3);
@@ -157,9 +163,20 @@
     ask(input);
   }
 
-  function restart() {
+  function restart(event: MouseEvent) {
     resetChat();
     speak({ text: 'Oke, kita mulai dari awal. Jangan bikin aku nunggu, ya.', expression: 'tsundere' });
+    keepFocus(event);
+  }
+
+  function retry(event: MouseEvent) {
+    ask(unanswered);
+    keepFocus(event);
+  }
+
+  /** Both buttons disappear once used. On a touch screen the field would open the keyboard, so only a keyboard or mouse goes there. */
+  function keepFocus(event: MouseEvent) {
+    if (event.detail === 0 || matchMedia('(pointer: fine)').matches) inputEl?.focus();
   }
 
   onMount(() => {
@@ -178,37 +195,27 @@
   });
 </script>
 
+<Seo
+  title={TITLE}
+  description={DESCRIPTION}
+  path="/moku"
+  image={{ url: '/moku/moku-og.jpg?v=2', width: 1200, height: 630, alt: `Moku-san, asisten pribadi ${siteName}, berkacamata dan berjas hitam` }}
+  trail={[{ name: TITLE, path: '/moku' }]}
+/>
+
 <svelte:head>
-  <title>{buildPageTitle(TITLE, siteName)}</title>
-  <meta name="description" content={DESCRIPTION} />
-  <link rel="canonical" href={absoluteUrl('/moku')} />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content={buildPageTitle(TITLE, siteName)} />
-  <meta property="og:description" content={DESCRIPTION} />
-  <meta property="og:url" content={absoluteUrl('/moku')} />
-  <meta property="og:image" content={absoluteUrl('/moku/moku-og.jpg?v=2')} />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content={absoluteUrl('/moku/moku-og.jpg?v=2')} />
   <link rel="preload" href={STAGE_POSTER} as="image" type="image/webp" />
-  {@html `<script type="application/ld+json">${JSON.stringify(buildBreadcrumb([{ name: TITLE, path: '/moku' }]))}<\/script>`}
 </svelte:head>
 
 <div class="moku-page container-xl">
-  <nav class="moku-crumbs" aria-label="Breadcrumb">
-    <a href="/">Beranda</a>
-    <i class="bi bi-chevron-right" aria-hidden="true"></i>
-    <span aria-current="page">Moku-san</span>
-  </nav>
+  <Breadcrumbs trail={[{ name: TITLE, path: '/moku' }]} />
 
   <div class="moku-layout">
     <section class="moku-stage" aria-labelledby="moku-title">
       <header class="moku-stage__head">
         <div>
-          <p class="moku-stage__eyebrow">Asisten pribadi Mokultur</p>
           <h1 id="moku-title">Moku-san</h1>
-          <p class="moku-stage__intro">Monika Kuriru, yang siap bantu kamu cari artikel, cek event, sampai milih tontonan berikutnya. Tanya aja, walau jawabnya sambil gengsi.</p>
+          <p class="moku-stage__intro">Monika Kuriru, asisten pribadi Mokultur yang siap bantu kamu cari artikel, cek event, sampai milih tontonan berikutnya. Tanya aja, walau jawabnya sambil gengsi.</p>
         </div>
         {#if status}
           <span class="moku-status" class:is-away={!chatOn}><span class="moku-status__dot" aria-hidden="true"></span>{chatOn ? status : 'Lagi istirahat'}</span>
@@ -229,7 +236,7 @@
           <div class="moku-dialogue">
             <span class="moku-dialogue__name">Moku-san</span>
             {#if say.mode === 'thinking'}
-              <p class="moku-dialogue__text moku-dialogue__typing" aria-label="Moku-san sedang mengetik"><span></span><span></span><span></span></p>
+              <p class="moku-dialogue__text moku-dialogue__typing"><em class="visually-hidden">Moku-san sedang mengetik</em><span></span><span></span><span></span></p>
             {:else if say.mode === 'reply'}
               <div class="moku-dialogue__text">{@html renderMarkdown(say.text)}</div>
             {:else}
@@ -276,19 +283,25 @@
               {#if m.content}
                 <div class="moku-msg__bubble">{@html renderMarkdown(stripExpressionTags(m.content))}</div>
               {:else if $busy && i === $messages.length - 1}
-                <div class="moku-msg__bubble moku-msg__typing" aria-label="Moku-san sedang mengetik"><span></span><span></span><span></span></div>
+                <div class="moku-msg__bubble moku-msg__typing"><em class="visually-hidden">Moku-san sedang mengetik</em><span></span><span></span><span></span></div>
               {/if}
             {:else}
               <div class="moku-msg__bubble">{m.content}</div>
             {/if}
           </div>
         {/each}
-        {#if $chatError}<p class="moku-log__error">{$chatError}</p>{/if}
+        {#if $chatError}
+          <div class="moku-log__error">
+            <span>{$chatError}</span>
+            {#if unanswered}<button type="button" onclick={retry}>Coba lagi</button>{/if}
+          </div>
+        {/if}
       </div>
 
       <form class="moku-form" onsubmit={onSubmit}>
         <label class="visually-hidden" for="moku-input">Pesan untuk Moku-san</label>
         <input
+          bind:this={inputEl}
           id="moku-input"
           type="text"
           bind:value={input}
@@ -296,7 +309,7 @@
           maxlength="1000"
           autocomplete="off"
           enterkeyhint="send"
-          disabled={$busy || !chatOn}
+          disabled={!chatOn}
         />
         <button type="submit" aria-label="Kirim" disabled={$busy || !chatOn || !input.trim()}><i class="bi bi-send-fill" aria-hidden="true"></i></button>
       </form>
@@ -351,19 +364,6 @@
     padding-bottom: 3rem;
   }
 
-  .moku-crumbs {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    margin-bottom: 1rem;
-    color: #6b7280;
-    font-size: 0.85rem;
-
-    a { color: #6b7280; }
-    i { font-size: 0.65rem; }
-    span { color: #1a1a1a; font-weight: 700; }
-  }
-
   .moku-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -409,15 +409,6 @@
     @media (min-width: 768px) {
       padding: 2rem 2rem 0;
     }
-  }
-
-  .moku-stage__eyebrow {
-    margin: 0 0 0.35rem;
-    color: var(--site-primary, #f1ff32);
-    font-size: 0.78rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
   }
 
   .moku-stage__intro {
@@ -513,7 +504,7 @@
     margin: -1.5rem 1rem 0;
     padding: 1.35rem 1.1rem 0.9rem;
     border: 1px solid rgba(13, 13, 13, 0.08);
-    border-radius: 16px;
+    border-radius: 18px;
     background: rgba(255, 255, 255, 0.96);
     color: #1a1a1a;
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.3);
@@ -591,7 +582,7 @@
     scroll-margin-bottom: 1rem;
     height: min(78svh, 640px);
     border: 1px solid #e5e5e5;
-    border-radius: 22px;
+    border-radius: 18px;
     background: #fff;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 
@@ -682,12 +673,29 @@
   }
 
   .moku-log__error {
-    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.75rem;
     padding: 0.6rem 0.8rem;
     border-radius: 12px;
     background: #fef2f2;
     color: #b91c1c;
     font-size: 0.85rem;
+
+    button {
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+
+      &:focus-visible { outline: 3px solid var(--site-dark, #0d0d0d); outline-offset: 2px; }
+    }
   }
 
   .moku-msg {
@@ -786,7 +794,7 @@
       cursor: pointer;
 
       &:disabled { opacity: 0.35; cursor: not-allowed; }
-      &:focus-visible { outline: 3px solid var(--site-primary, #f1ff32); outline-offset: 2px; }
+      &:focus-visible { outline: 3px solid var(--site-dark, #0d0d0d); outline-offset: 2px; }
     }
   }
 
@@ -819,7 +827,7 @@
   .moku-id {
     overflow: hidden;
     border: 1px solid #e5e5e5;
-    border-radius: 22px;
+    border-radius: 18px;
     background: #fff;
     box-shadow: 0 12px 32px rgba(10, 10, 10, 0.08);
   }
@@ -967,7 +975,7 @@
 
   .moku-help__go {
     align-self: center;
-    color: #9ca3af;
+    color: #6b7280;
     transition: transform 160ms ease, color 160ms ease;
   }
 </style>

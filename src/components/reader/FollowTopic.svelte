@@ -57,7 +57,10 @@
 
 <style>
   .follow { display: inline-flex; flex-wrap: wrap; flex-shrink: 0; align-items: center; gap: 0.5rem; }
-  .follow :global(.theme-btn) { white-space: nowrap; }
-  .follow :global(.theme-btn) { min-height: 40px; box-shadow: none; }
+  .follow :global(.theme-btn) { min-height: 40px; white-space: nowrap; }
+  .follow :global(.theme-btn:not(:focus-visible)) { box-shadow: none; }
+  @media (max-width: 767px) {
+    .follow :global(.theme-btn) { min-height: 44px; }
+  }
   .follow__error { color: #a32121; font-size: 0.8125rem; }
 </style>

@@ -10,6 +10,8 @@
   export let articles: ArticleListItem[] = [];
   /** Off where every story is in the same category (the category page). */
   export let showCategory = true;
+  /** h2 where the block sits straight under the page's h1; h3 under a section heading. */
+  export let heading: 'h2' | 'h3' = 'h3';
 
   $: lead = articles[0] ?? null;
   $: supporting = articles.slice(1, 5);
@@ -23,9 +25,9 @@
       </span>
       <span class="newsroom__lead-body">
         {#if showCategory && lead.category}<span class="newsroom__cat">{lead.category.name}</span>{/if}
-        <h3 class="newsroom__lead-title">{lead.title}</h3>
+        <svelte:element this={heading} class="newsroom__lead-title">{lead.title}</svelte:element>
         {#if lead.description}<span class="newsroom__desc">{lead.description}</span>{/if}
-        <span class="newsroom__meta">{#if lead.format === 'photo-story'}Photo Story · {lead.photoCount} foto · {/if}{timeAgo(lead.publishDate)}</span>
+        <span class="newsroom__meta">{#if lead.format === 'photo-story'}Photo Story · {lead.photoCount} foto{' · '}{/if}{timeAgo(lead.publishDate)}</span>
       </span>
     </a>
 
@@ -39,8 +41,8 @@
               </span>
               <span class="newsroom__row-body">
                 {#if showCategory && item.category}<span class="newsroom__cat">{item.category.name}</span>{/if}
-                <h3 class="newsroom__row-title">{item.title}</h3>
-                <span class="newsroom__meta">{#if item.format === 'photo-story'}Photo Story · {item.photoCount} foto · {/if}{timeAgo(item.publishDate)}</span>
+                <svelte:element this={heading} class="newsroom__row-title">{item.title}</svelte:element>
+                <span class="newsroom__meta">{#if item.format === 'photo-story'}Photo Story · {item.photoCount} foto{' · '}{/if}{timeAgo(item.publishDate)}</span>
               </span>
             </a>
           </li>
@@ -70,7 +72,7 @@
     overflow: hidden;
     background: #f0f0f0;
   }
-  .newsroom__lead-media { border-radius: 14px; }
+  .newsroom__lead-media { border-radius: 12px; }
   .newsroom__lead-media img,
   .newsroom__thumb img {
     width: 100%;
@@ -87,7 +89,7 @@
     border-radius: 4px;
     background: var(--site-primary, #f1ff32);
     color: var(--site-badge-text, #111);
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 800;
     letter-spacing: 0.04em;
     text-transform: uppercase;

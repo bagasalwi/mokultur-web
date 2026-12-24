@@ -28,7 +28,8 @@
 
 .me-aside {
   position: sticky;
-  top: 72px;
+  // Below the site header and the tab row (45px), which are sticky too.
+  top: calc(var(--site-header-h, 94px) + 45px + 1rem);
   display: grid;
   gap: 1rem;
 
@@ -38,7 +39,7 @@
 .me-card {
   padding: 1.1rem 1.15rem;
   border: 1px solid #ececec;
-  border-radius: 16px;
+  border-radius: 18px;
   background: #fff;
 
   > h3 {
@@ -56,7 +57,7 @@
     border: 0;
     color: #fff;
     background:
-      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #a51d2d) 60%, transparent), transparent 45%),
+      radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--site-accent-glow, #f1ff32) 60%, transparent), transparent 45%),
       linear-gradient(135deg, var(--site-dark, #0a0a0a), #1f2937);
 
     > h3, > h3 i { color: #fff; }
@@ -68,6 +69,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  min-height: 24px;
   margin-top: 0.5rem;
   font-size: 0.75rem;
   font-weight: 700;
@@ -76,6 +78,8 @@
   text-decoration-color: var(--site-primary, #f1ff32);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
+
+  @media (max-width: 767px) { min-height: 44px; }
 }
 
 // Compact story row for side cards.
@@ -122,7 +126,7 @@
     overflow: hidden;
   }
 
-  small { font-size: 0.6875rem; color: #6b7280; }
+  small { font-size: 0.75rem; color: #6b7280; }
 }
 
 .me-empty {
@@ -131,9 +135,10 @@
   border-radius: 18px;
   text-align: center;
 
-  > i { display: block; margin-bottom: 0.5rem; font-size: 1.75rem; color: #9ca3af; }
+  > i { display: block; margin-bottom: 0.5rem; font-size: 1.75rem; color: #6b7280; }
   h3 { margin: 0 0 0.35rem; font-size: 1rem; font-weight: 800; }
   p { max-width: 46ch; margin: 0 auto 1rem; color: #6b7280; font-size: 0.8125rem; }
+  p:last-child { margin-bottom: 0; }
 
   &--small { padding: 1rem; border-radius: 12px; text-align: left; p { margin: 0 0 0.5rem; font-size: 0.8125rem; } }
 }
@@ -159,8 +164,8 @@
   .reader-item { gap: 1.1rem; padding: 1.1rem 0; }
   .reader-item__image { width: 136px; }
   .reader-item :is(h2, h3) { font-size: 1rem; line-height: 1.35; font-weight: 700; }
-  .reader-item__meta { font-size: 0.6875rem; margin-bottom: 0.35rem; }
-  .reader-item__meta .badge-main { font-size: 0.625rem; }
+  .reader-item__meta { font-size: 0.75rem; margin-bottom: 0.35rem; }
+  .reader-item__meta .badge-main { font-size: 0.75rem; }
   .reader-item__description { font-size: 0.8125rem; margin-top: 0.35rem; }
   .reader-item__reason { font-size: 0.75rem; margin-top: 0.5rem; }
   .reader-item--lead { gap: 1.5rem; padding-bottom: 1.5rem; }

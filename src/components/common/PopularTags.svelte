@@ -13,7 +13,7 @@
   <SideCard {title} headingId="side-tags">
     <ul class="topics">
       {#each unique as tag (tag.slug)}
-        <li><a href="/tag/{tag.slug}"><span aria-hidden="true">#</span>{tag.name.replace(/^#/, '')}</a></li>
+        <li><a href="/tag/{tag.slug}"><span aria-hidden="true">#</span>{tag.name.replace(/^#+/, '')}</a></li>
       {/each}
     </ul>
   </SideCard>
@@ -35,6 +35,9 @@
     font-weight: 700;
     text-decoration: none;
     transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+  }
+  @media (max-width: 767px) {
+    .topics a { min-height: 44px; }
   }
   .topics a span { color: #6b7280; font-weight: 600; }
   .topics a:hover { border-color: transparent; background: var(--site-primary, #f1ff32); color: var(--site-primary-contrast, #111); }

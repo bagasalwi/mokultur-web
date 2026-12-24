@@ -56,7 +56,8 @@ function applicationServerKey(base64: string): ArrayBuffer {
 /** Ask permission, subscribe, and register the subscription with the API. */
 export async function enablePush(): Promise<PushState> {
   if (!pushSupported()) return 'unsupported';
-  const keyRes = await fetch(`${API}/api/push/key`);
+  const keyRes = await fetch(`${API}/api/push/key`).catch(() => null);
+  if (!keyRes?.ok) throw new Error('Notifikasi belum bisa diaktifkan. Coba lagi sebentar lagi.');
   const { enabled, publicKey } = (await keyRes.json()) as { enabled: boolean; publicKey: string | null };
   if (!enabled || !publicKey) throw new Error('Notifikasi belum aktif di server.');
   const permission = await Notification.requestPermission();
@@ -71,8 +72,13 @@ export async function enablePush(): Promise<PushState> {
     credentials: 'include',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
-  });
-  if (!res.ok) throw new Error('Gagal menyimpan langganan notifikasi.');
+  }).catch(() => null);
+  if (!res?.ok) {
+    // The browser is subscribed and the API does not know: undo it, or the next
+    // visit would say "on" for notifications that never arrive.
+    await sub.unsubscribe().catch(() => {});
+    throw new Error('Notifikasi belum bisa diaktifkan. Coba lagi sebentar lagi.');
+  }
   return 'subscribed';
 }
 

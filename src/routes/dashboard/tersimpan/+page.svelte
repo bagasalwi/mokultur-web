@@ -2,6 +2,7 @@
   import ChannelTitle from '$components/ui/ChannelTitle.svelte';
   import { invalidateAll } from '$app/navigation';
   import { timeAgo } from '$lib/format';
+  import { buildPageTitle } from '$lib/seo';
   import ReaderItem from '$components/reader/ReaderItem.svelte';
   import type { PageData } from './$types';
 
@@ -14,7 +15,7 @@
   const href = (n: number) => `/dashboard/tersimpan?page=${n}`;
 </script>
 
-<svelte:head><title>Tersimpan | {data.settings?.site_name ?? 'Mokultur'}</title></svelte:head>
+<svelte:head><title>{buildPageTitle(page > 1 ? `Tersimpan · Halaman ${page}` : 'Tersimpan', data.settings?.site_name ?? 'Mokultur')}</title></svelte:head>
 
 <section aria-labelledby="me-saved-heading">
   <div class="me-head">
@@ -29,7 +30,7 @@
       <i class="bi bi-wifi-off" aria-hidden="true"></i>
       <h3>Belum dapat dimuat</h3>
       <p>{data.readerError}</p>
-      <button class="theme-btn theme-btn--primary theme-btn--sm" on:click={reload} disabled={reloading}>{reloading ? 'Memuat…' : 'Coba lagi'}</button>
+      <button class="theme-btn theme-btn--primary theme-btn--sm" class:is-loading={reloading} on:click={reload}>{reloading ? 'Memuat…' : 'Coba lagi'}</button>
     </div>
   {:else if data.collection.data.length}
     <div class="me-list" aria-busy={reloading}>

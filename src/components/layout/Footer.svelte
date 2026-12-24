@@ -42,9 +42,9 @@
         </div>
         {#if socials.length > 0}
           <div class="d-flex gap-2 flex-wrap">
-            {#each socials as s}
-              <a href={s.url} class="social-btn" title={s.platform} target="_blank" rel="noopener noreferrer">
-                <i class="bi bi-{getIcon(s.platform, s.icon)}"></i>
+            {#each socials as s, i (i)}
+              <a href={s.url} class="social-btn" title={s.platform} aria-label="{siteName} di {s.platform}" target="_blank" rel="noopener noreferrer">
+                <i class="bi bi-{getIcon(s.platform, s.icon)}" aria-hidden="true"></i>
               </a>
             {/each}
           </div>
@@ -56,8 +56,8 @@
         <div class="col-6 col-md-2 offset-lg-1 mb-3 mb-md-0">
           <h2 class="h6 fw-bold text-white-50 text-uppercase small mb-3" style="letter-spacing: 0.05em;">Kategori</h2>
           <ul class="list-unstyled mb-0">
-            {#each categories.slice(0, 7) as cat}
-              <li class="mb-2">
+            {#each categories.slice(0, 7) as cat, i (i)}
+              <li class="mb-md-2">
                 <a class="text-white text-decoration-none small footer-link" href="/category/{cat.slug}">{cat.name}</a>
               </li>
             {/each}
@@ -69,8 +69,8 @@
       <div class="col-6 col-md-2 {categories.length === 0 ? 'offset-lg-2' : ''} mb-3 mb-md-0">
         <h2 class="h6 fw-bold text-white-50 text-uppercase small mb-3" style="letter-spacing: 0.05em;">Menu</h2>
         <ul class="list-unstyled mb-0">
-          {#each col1 as item}
-            <li class="mb-2">
+          {#each col1 as item, i (i)}
+            <li class="mb-md-2">
               <a class="text-white text-decoration-none small footer-link" href={item.navTarget}>{item.navName}</a>
             </li>
           {/each}
@@ -82,8 +82,8 @@
         <div class="col-6 col-md-2 mb-3 mb-md-0">
           <h2 class="h6 fw-bold text-white-50 text-uppercase small mb-3" style="letter-spacing: 0.05em;">Lainnya</h2>
           <ul class="list-unstyled mb-0">
-            {#each col2 as item}
-              <li class="mb-2">
+            {#each col2 as item, i (i)}
+              <li class="mb-md-2">
                 <a class="text-white text-decoration-none small footer-link" href={item.navTarget}>{item.navName}</a>
               </li>
             {/each}
@@ -96,16 +96,16 @@
     <div class="border-top py-3" style="border-color: rgba(255,255,255,0.1) !important;">
       <div class="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-3">
         <small class="text-white-50">
-          &copy;{year} {siteName}. All rights reserved.
+          &copy;{year} {siteName}. Hak cipta dilindungi.
           <button type="button" class="footer-cookie-btn" on:click={clearConsent}>
             Pengaturan Cookie
           </button>
         </small>
         {#if socials.length > 0}
           <div class="d-flex align-items-center gap-2">
-            {#each socials as s}
-              <a href={s.url} class="footer-socmed-btn" title={s.platform} target="_blank" rel="noopener noreferrer">
-                <i class="bi bi-{getIcon(s.platform, s.icon)}"></i>
+            {#each socials as s, i (i)}
+              <a href={s.url} class="footer-socmed-btn" title={s.platform} aria-label="{siteName} di {s.platform}" target="_blank" rel="noopener noreferrer">
+                <i class="bi bi-{getIcon(s.platform, s.icon)}" aria-hidden="true"></i>
               </a>
             {/each}
           </div>
@@ -121,7 +121,7 @@
   .footer-cookie-btn {
     background: none;
     border: 0;
-    padding: 0;
+    padding: 0.25rem 0;
     margin-left: 0.5rem;
     color: inherit;
     text-decoration: underline;
@@ -143,18 +143,19 @@
    */
   @media (max-width: 768px) {
     :global(.footer-link) {
-      display: inline-block;
-      padding: 0.45rem 0;
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
     }
 
+    :global(.social-btn),
     :global(.footer-socmed-btn) {
-      width: 40px;
-      height: 40px;
+      width: 44px;
+      height: 44px;
     }
 
     .footer-cookie-btn {
-      display: inline-block;
-      padding: 0.4rem 0;
+      min-height: 44px;
     }
   }
 </style>

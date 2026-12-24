@@ -25,10 +25,6 @@ export const load: PageServerLoad = async ({ params, url, setHeaders, locals, co
   const page = listingPage(url);
   const search = url.searchParams.get('search')?.trim() || undefined;
   const sort: ArticleSort = url.searchParams.get('sort') === 'popular' ? 'popular' : 'latest';
-  if (!search) {
-    setHeaders({ 'cache-control': 'public, max-age=60, stale-while-revalidate=300' });
-  }
-
   const interest = interestForCategory(params.slug);
 
   try {
@@ -44,6 +40,8 @@ export const load: PageServerLoad = async ({ params, url, setHeaders, locals, co
     ]);
     const meta = { ...catRes.meta, totalPages: paginationTotal(catRes.meta) };
     if (page > meta.totalPages) error(404, 'Halaman tidak ditemukan');
+    // Set once the API has answered: before that, it would also be sent with an error page.
+    if (!search) setHeaders({ 'cache-control': 'public, max-age=60, stale-while-revalidate=300' });
     return {
       articles: catRes.data,
       meta,
@@ -60,6 +58,6 @@ export const load: PageServerLoad = async ({ params, url, setHeaders, locals, co
   } catch (e: any) {
     if (isHttpError(e)) throw e;
     if (e.status === 404) throw error(404, 'Kategori tidak ditemukan');
-    throw error(500, 'Server error');
+    throw error(503, 'Kategori ini belum bisa dimuat. Coba lagi sebentar lagi.');
   }
 };

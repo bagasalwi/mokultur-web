@@ -14,14 +14,16 @@
   import type { LayoutData } from './$types';
   import { isAnimePath } from '$lib/route-policy';
   import { hasWebFeature } from '$lib/features';
+  import { jsonLdScript } from '$lib/seo';
 
   export let data: LayoutData;
 
   // Bootstrap's JS (≈80 KB) is only needed by markup that uses its data API;
   // no page does today, so it loads on demand instead of on every visit.
+  // Not `.carousel` alone: our own Carousel has that class and needs no Bootstrap.
   let bootstrapRequested = false;
   function loadBootstrapIfNeeded() {
-    if (bootstrapRequested || !document.querySelector('[data-bs-toggle], [data-bs-ride], .carousel')) return;
+    if (bootstrapRequested || !document.querySelector('[data-bs-toggle], [data-bs-ride], .carousel.slide')) return;
     bootstrapRequested = true;
     void import('bootstrap/dist/js/bootstrap.bundle.min.js');
   }
@@ -112,7 +114,7 @@
   $: primaryColor = s?.primary_color ?? '#f1ff32';
   $: darkColor = s?.dark_color ?? '#0a0a0a';
   $: accentGlow = s?.accent_glow ?? primaryColor;
-  $: badgeTextColor = s?.badge_text_color ?? '#ffffff';
+  $: badgeTextColor = s?.badge_text_color ?? '#111111';
   $: navbarBg = s?.navbar_bg ?? '#ffffff';
   $: navbarText = s?.navbar_text ?? '#1a1a1a';
   $: primaryContrast = s?.primary_contrast ?? '#000000';
@@ -133,7 +135,7 @@
   $: chatAvailable = Boolean(data.settings?.ai_chat_enabled) && hasWebFeature(data.site.features, 'moku');
   $: orgLogo = brand.orgLogo ? (brand.orgLogo.startsWith('http') ? brand.orgLogo : `${origin}${brand.orgLogo}`) : data.settings?.site_logo ?? null;
 
-  $: orgSchema = JSON.stringify({
+  $: orgSchema = {
     '@context': 'https://schema.org',
     '@type': 'NewsMediaOrganization',
     name: siteName,
@@ -141,9 +143,9 @@
     // The same logo file the article publisher markup uses (API schema builder).
     ...(orgLogo ? { logo: { '@type': 'ImageObject', url: orgLogo } } : {}),
     sameAs: (data.socials ?? []).map((s) => s.url),
-  });
+  };
 
-  $: websiteSchema = JSON.stringify({
+  $: websiteSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: siteName,
@@ -152,7 +154,7 @@
     url: origin,
     // No SearchAction: Google retired the sitelinks search box in 2024, and the
     // old index-article?search= target was the last thing still feeding it.
-  });
+  };
 </script>
 
 <svelte:head>
@@ -190,13 +192,14 @@
   <meta property="og:locale" content="id_ID" />
   <meta property="og:site_name" content={siteName} />
   <meta name="apple-mobile-web-app-title" content={siteName} />
-  <!-- Colours the browser/status bar. Matches the navbar, which is what sits directly beneath it once installed. -->
-  <meta name="theme-color" content={navbarBg} />
+  <!-- Colours the browser/status bar. Matches the navbar, which is what sits directly beneath it once installed.
+       A page with its own look returns `themeColor` from its load: browsers take the first tag, so a second one is ignored. -->
+  <meta name="theme-color" content={$page.data.themeColor ?? navbarBg} />
   {#if brand.twitter}<meta name="twitter:site" content={brand.twitter} />{/if}
   {#if !noindex}<link rel="alternate" type="application/rss+xml" title={siteName} href="/rss.xml" />{/if}
   {#if brand.twitter}<meta name="twitter:creator" content={brand.twitter} />{/if}
-  {@html `<script type="application/ld+json">${orgSchema}<\/script>`}
-  {@html `<script type="application/ld+json">${websiteSchema}<\/script>`}
+  {@html jsonLdScript(orgSchema)}
+  {@html jsonLdScript(websiteSchema)}
   {@html `<style>
     :root {
       --site-primary: ${primaryColor};
@@ -212,7 +215,7 @@
   </style>`}
 </svelte:head>
 
-<a href="#main-content" class="visually-hidden-focusable">Skip to content</a>
+<a href="#main-content" class="visually-hidden-focusable">Langsung ke konten</a>
 <NavProgress />
 <Navbar settings={data.settings} navItems={data.navHeader} socials={data.socials} categories={data.categories} user={data.user ?? null} />
 

@@ -29,9 +29,13 @@
   }
 
   @keyframes nav-progress-indeterminate {
-    0%   { transform: scaleX(0); margin-left: 0; }
-    40%  { transform: scaleX(0.6); margin-left: 0; }
-    70%  { transform: scaleX(0.25); margin-left: 75%; }
-    100% { transform: scaleX(0); margin-left: 100%; }
+    0%   { transform: translateX(0) scaleX(0); }
+    40%  { transform: translateX(0) scaleX(0.6); }
+    70%  { transform: translateX(75%) scaleX(0.25); }
+    100% { transform: translateX(100%) scaleX(0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nav-progress__bar { animation: none; }
   }
 </style>
