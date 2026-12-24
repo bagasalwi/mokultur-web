@@ -127,7 +127,10 @@ Aturan:
       endpoint,
       {
         model: endpoint.fastModel,
-        max_tokens: 900,
+        // Reasoning tokens are drawn from this budget too: 900 left claude-haiku-5-5
+        // no room for the answer. Six titles take about 1,500, eight about 2,300;
+        // the timeout below ends a runaway before the cap does.
+        max_tokens: 4000,
         temperature: 0.8,
         messages: [{ role: 'user', content: prompt }],
       },
