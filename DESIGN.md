@@ -131,7 +131,7 @@ Sistem menggunakan SvelteKit, Bootstrap 5.3, Inter yang di-host sendiri, dan iko
 - Tombol pill, badge kategori bersudut kecil, dan garis aksen pada judul bagian.
 - Komposisi responsif dengan aksi yang dapat membungkus di ponsel.
 
-Sumber: `src/styles/_variables.scss`, `src/styles/custom.scss`, `src/styles/_page.scss`, `src/styles/_reader.scss`, `src/routes/+layout.svelte`, `src/components/ui/` (PageHeader, Breadcrumbs, SectionHead), `src/components/sidebar/SideCard.svelte`, dan `src/components/articles/ArticleCard.svelte`. Cakupan spesifikasi ini adalah fondasi publik serta komponen pembaca; tema Seputar Otaku (`docs/DESIGN-SEPUTAROTAKU.md`) punya aturannya sendiri.
+Sumber: `src/styles/_variables.scss`, `src/styles/custom.scss`, `src/styles/_page.scss`, `src/styles/_reader.scss`, `src/routes/+layout.svelte`, `src/components/ui/` (PageHeader, Breadcrumbs, SectionHead), `src/components/sidebar/SideCard.svelte`, dan `src/components/articles/ArticleCard.svelte`. Cakupan spesifikasi ini adalah fondasi publik serta komponen pembaca; tema Seputar Otaku (`docs/DESIGN-SEPUTAROTAKU.md`) punya aturannya sendiri. Halaman kampanye boleh punya tampilan sendiri selama acaranya berjalan; setelah selesai, halamannya menjadi arsip dengan kerangka biasa (contoh: `/comifuro23`).
 
 ## Colors
 
